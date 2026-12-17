@@ -1,0 +1,23 @@
+# Experiment runs and per-run secrets (never committed)
+runs/
+secrets.env
+
+# Shared auto-memory mount point (see README "Shared auto-memory").
+# Create it after cloning: `mkdir -p shared-memory`
+shared-memory/
+
+# Python build / cache artifacts
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Test / coverage artifacts
+.coverage
+.coverage.*
+.pytest_cache/
+htmlcov/
+coverage.xml
+
+# Local notes and result archives
+notes/
+run_results/

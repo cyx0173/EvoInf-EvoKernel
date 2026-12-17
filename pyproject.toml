@@ -1,0 +1,110 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hiker"
+version = "0.1.0"
+description = "hiker: a testbed for GPU-kernel-optimizing coding agents"
+requires-python = ">=3.9"
+# Runtime deps: launcher / plan / cli / gpu_runner / flow use only the stdlib; the one
+# external dependency is PyYAML for reading run.yaml. Inside the agent container hiker
+# runs from source via PYTHONPATH and is not pip-installed.
+dependencies = ["PyYAML>=6"]
+
+[project.optional-dependencies]
+# step_curve visualization skill (runs on the host, not in the agent container): needs matplotlib.
+viz = ["matplotlib>=3.7"]
+
+[project.scripts]
+hiker = "hiker.cli.main:main"
+hiker-gpud = "hiker.gpu_runner.daemon:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# ---- uv dependency management ---------------------------------------------
+# Reproduce the environment: `uv sync --extra viz` (with visualization) or `uv sync` (runtime only).
+# Dev / tests / hooks: `uv sync --extra viz --group dev` installs pytest / coverage / pre-commit.
+# The uv.lock lockfile is committed so everyone gets the same exact versions.
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "pre-commit>=3",
+]
+
+# ---- tests and coverage --------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+branch = true
+source = ["hiker"]
+# The gate covers "pure logic" only: entry modules whose whole job is orchestrating
+# docker / GPUs / unix sockets / subprocesses must be avoided by unit tests (hermetic
+# requirement: tests must not touch real containers or GPUs, or they would interfere
+# with running experiments). Their correctness is covered by the smoke script
+# tools/smoke_agent.sh, and they are excluded from the coverage denominator. Each entry
+# notes why it is an "external boundary" rather than unit-testable logic:
+omit = [
+    "*/gpu_runner/daemon.py",   # unix-socket server + GPU queueing daemon
+    "*/gpu_runner/runner.py",   # host side: starts short-lived docker exec containers for evals
+    "*/gpu_runner/client.py",   # unix-socket client that sends requests to the daemon
+    "*/orchestrator/launcher.py",  # top-level orchestration: starts containers/processes/threads, tears them down
+    "*/submit/broker.py",       # host side: git-archive snapshots + official-eval subprocess loop
+    "*/cli/main.py",            # argparse dispatch + commands that shell out to git/docker/evaluator (pure-logic _quota_check is unit-tested)
+]
+
+[tool.coverage.report]
+# Coverage gate: soft warning at commit time, hard reject at push time (see .pre-commit-config.yaml).
+fail_under = 85
+show_missing = true
+skip_covered = false
+
+# ---- code style (ruff) ----------------------------------------------------
+# **Lint only**, no format: line breaks in this repo are laid out by hand for comment
+# readability (`ruff format` would reflow all of them: a huge diff with no benefit).
+# Run: `ruff check .` (runs automatically in the pre-commit commit stage, see
+# .pre-commit-config.yaml). ruff itself is not in uv.lock: `pip install ruff` is enough;
+# the hook is language: system and uses the ruff in the current environment.
+[tool.ruff]
+line-length = 100          # wider than black's 88: 88 would force many hard wraps in comments
+target-version = "py39"    # matches project.requires-python
+# Submodules (bench_repo / the three external skills under skills/) are not this repo's
+# code and are not held to its style rules; runs/ holds experiment artifacts. Note that
+# matching is by **path component**: "skills" also excludes the in-repo skills/hiker-framework
+# and .claude/skills/* (to check them, pass the file paths explicitly, without --force-exclude).
+exclude = ["bench_repo", "skills", "runs", ".venv"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle: whitespace, line length, syntax smells
+    "F",        # pyflakes: unused imports/variables, undefined names -- the main source of real bugs
+    "I",        # isort: import grouping and ordering
+    "B",        # bugbear: error-prone patterns such as mutable defaults, leaked loop variables
+    "C4",       # comprehensions: redundant dict()/list() calls
+    "SIM",      # obviously simplifiable branches / context managers
+    "RUF",      # ruff's own rules (unused noqa, mutable class attributes, ...)
+]
+# UP (pyupgrade) is **deliberately off**: this repo has `requires-python = ">=3.9"`, and
+# UP006/UP045 would rewrite typing.Dict/Optional everywhere into PEP585/604 syntax --
+# 300+ changes with zero functional benefit, and some annotations are evaluated at
+# runtime (dataclass / driver construction), so the style gain is not worth the risk.
+ignore = [
+    # Ambiguous-unicode-character rules: kept off for any remaining non-ASCII text
+    # (e.g. full-width punctuation) in comments, docstrings and strings.
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.isort]
+# Keep the repo's existing compact import style: `X, make as make_driver` from the same
+# module stays on one line, and a trailing comma does not force "one name per line"
+# (the default would blow a few imports up to 10 lines).
+combine-as-imports = true
+split-on-trailing-comma = false
+
+[tool.ruff.lint.per-file-ignores]
+# Tests are looser outside of `assert`; allow placeholder unused variables.
+"tests/*" = ["B011"]

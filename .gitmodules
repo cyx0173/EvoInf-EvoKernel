@@ -1,0 +1,12 @@
+[submodule "bench_repo"]
+	path = bench_repo
+	url = https://github.com/NVIDIA/SOL-ExecBench.git
+[submodule "skills/KernelWiki"]
+	path = skills/KernelWiki
+	url = https://github.com/mit-han-lab/KernelWiki.git
+[submodule "skills/iket-profiling-skill"]
+	path = skills/iket-profiling-skill
+	url = https://github.com/humanfia/iket-profiling-skill.git
+[submodule "skills/ncu-report-skill"]
+	path = skills/ncu-report-skill
+	url = https://github.com/mit-han-lab/ncu-report-skill.git

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="656" viewBox="0 0 1040 656" role="img" aria-labelledby="title description">
+  <title id="title">EvoKernel architecture</title>
+  <desc id="description">The host starts a Python flow for each task. Agents share an isolated workspace per run.
+    The GPU daemon handles tests, profiling and snapshot pre-checks. After the host queues a submission,
+    the agent gets a ticket and can keep editing while the broker evaluates the submitted commit.
+    The gate uses official scores and the flow exit reason to determine the verdict.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 17px; fill: #35405b }
+    .heading { font-weight: bold; font-size: 23px; fill: #191d39 }
+    .label { font-weight: bold; font-size: 19px; fill: #191d39 }
+    .code { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 16px }
+    .light { fill: #fff }
+    .sub { fill: #dedcf8 }
+    .purple { fill: #5930c1 }
+    .teal { fill: #00695f }
+    .icon { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+    .link { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round }
+  </style>
+
+  <rect width="1040" height="656" rx="20" fill="#fcfcff"/>
+  <g id="setup">
+    <rect width="1040" height="100" rx="18" fill="#252242"/>
+    <g class="icon" stroke="#c4affe" transform="translate(26 22)">
+      <path d="M1 8 15 1 29 8 15 15Z M1 15l14 7 14-7 M1 22l14 7 14-7"/>
+    </g>
+    <text x="70" y="44" class="heading light">Task source</text>
+    <text x="26" y="77" class="sub">SOL-ExecBench or custom operator</text>
+
+    <path d="M327 49h18m-9-9v18" class="link" stroke="#aba3dc"/>
+    <g class="icon" stroke="#c4affe" transform="translate(372 23)">
+      <path d="M1 5h6m7 0h15 M1 15h16m7 0h5 M1 25h9m7 0h12"/>
+      <circle cx="10.5" cy="5" r="3.5"/><circle cx="20.5" cy="15" r="3.5"/><circle cx="13.5" cy="25" r="3.5"/>
+    </g>
+    <text x="416" y="44" class="heading light">run.yaml</text>
+    <text x="372" y="77" class="sub">Flow, agents, budget and GPUs</text>
+
+    <path d="M670 49h32m-9-9 9 9-9 9" class="link" stroke="#aba3dc"/>
+    <g class="icon" stroke="#80e6d3" transform="translate(736 24)">
+      <rect x="0" y="0" width="30" height="25" rx="4"/>
+      <path d="m6 7 5 5-5 5m9 0h8"/>
+    </g>
+    <text x="781" y="44" class="heading light">Host launcher</text>
+    <text x="736" y="77" class="sub">One Python flow per task</text>
+    <path class="link" stroke="#85819f" d="M842 100v15H208v15m-6-6 6 6 6-6 M842 115v15m-6-6 6 6 6-6"/>
+  </g>
+
+  <g id="workspace">
+    <rect x="12" y="136" width="396" height="384" rx="16" fill="#f2efff" stroke="#d6ccf6"/>
+    <g class="icon" stroke="#643acf" transform="translate(34 157)">
+      <rect width="32" height="26" rx="4"/>
+      <path d="M0 7h32m-21 5-4 4 4 4m10-8 4 4-4 4m-4-9-2 10"/>
+    </g>
+    <text x="80" y="178" class="heading purple">Agent workspace</text>
+    <text x="34" y="207">One per run · No GPU or Docker socket</text>
+
+    <rect x="28" y="226" width="364" height="272" rx="11" fill="white" stroke="#e0daf4"/>
+    <text x="46" y="256" class="label">Agent rounds</text>
+    <text x="46" y="283">Claude Code, Codex or Antigravity</text>
+    <text x="46" y="307">Single agent, relay or parallel work</text>
+    <path d="M46 324h328M46 422h328" stroke="#e2dff0"/>
+    <text x="46" y="352" class="label">Task context and handoffs</text>
+    <text x="46" y="379">SPEC.md, skills and round prompts</text>
+    <text x="46" y="403">Code in submit/ · Notes in state/</text>
+    <text x="46" y="451" class="label">Optional shared memory</text>
+    <text x="46" y="478">Claude Code across tasks and runs</text>
+  </g>
+
+  <g id="gpu-services">
+    <rect x="632" y="136" width="396" height="384" rx="16" fill="#e7f8f5" stroke="#a9ded5"/>
+    <g class="icon" stroke="#00786c" transform="translate(654 154)">
+      <rect x="5" y="5" width="23" height="23" rx="3"/>
+      <rect x="11" y="11" width="11" height="11" rx="1"/>
+      <path d="M11 1v4m6-4v4m6-4v4M11 28v4m6-4v4m6-4v4M1 11h4m-4 6h4m-4 6h4M28 11h4m-4 6h4m-4 6h4"/>
+    </g>
+    <text x="701" y="178" class="heading teal">Host GPU services</text>
+    <text x="654" y="207">GPU leases · Short-lived containers</text>
+
+    <rect x="648" y="226" width="364" height="106" rx="11" fill="white" stroke="#c1e7e0"/>
+    <text x="666" y="256" class="label">GPU daemon</text>
+    <text x="991" y="256" class="code teal" text-anchor="end">hiker-gpud</text>
+    <text x="666" y="283">Runs selftests, profiling jobs and</text>
+    <text x="666" y="307">mandatory snapshot pre-checks.</text>
+
+    <rect x="648" y="348" width="364" height="150" rx="11" fill="white" stroke="#c1e7e0"/>
+    <text x="666" y="378" class="label">Submission broker</text>
+    <text x="666" y="405">Checks quota and queues commits.</text>
+    <text x="666" y="431">Scores snapshots in the background.</text>
+    <path d="M666 447h328" stroke="#cce8e3"/>
+    <path class="icon" stroke="#00786c" d="M667 462h18v18h-18zm0 6h18m-12 0v12"/>
+    <text x="698" y="477" class="code teal">ledger/submissions.csv</text>
+  </g>
+
+  <g id="agent-requests" text-anchor="middle">
+    <text x="520" y="245" class="code purple">selftest / gpu-run</text>
+    <path class="link" stroke="#7042dd" d="M409 263h219m-9-8 9 8-9 8"/>
+    <path class="link" stroke="#128479" d="M631 289H412m9-8-9 8 9 8"/>
+    <text x="520" y="315" class="teal">Timings and traces</text>
+
+    <text x="520" y="364" class="code purple">hiker submit</text>
+    <text x="520" y="387" class="purple">Pre-check → queue</text>
+    <path class="link" stroke="#7042dd" d="M409 403h219m-9-8 9 8-9 8"/>
+    <path class="link" stroke="#128479" d="M631 435H412m9-8-9 8 9 8"/>
+    <text x="520" y="462" class="label teal">Ticket</text>
+    <text x="520" y="486" class="teal">Keep optimizing</text>
+  </g>
+
+  <g id="results">
+    <path class="link" stroke="#85819f" d="M842 521v15H189v14m-6-6 6 6 6-6"/>
+    <rect x="12" y="556" width="1016" height="99" rx="16" fill="#f0f2f9" stroke="#dae0ef"/>
+    <g class="icon" stroke="#5930c1" transform="translate(33 576)">
+      <path d="M14 0 27 5v8c0 8-7 13-13 16C8 26 1 21 1 13V5Z M8 13l4 4 8-9"/>
+    </g>
+    <text x="76" y="598" class="label">Acceptance gate</text>
+    <text x="33" y="632">Official scores + flow exit reason</text>
+    <path class="link" stroke="#85819f" d="M326 605h30m-8-8 8 8-8 8"/>
+    <g class="icon" stroke="#5930c1" transform="translate(381 577)">
+      <rect x="0" y="0" width="24" height="27" rx="3"/>
+      <path d="M6 7h12m-12 6h12m-12 6h7"/>
+    </g>
+    <text x="418" y="598" class="label">hiker report</text>
+    <text x="381" y="632">Verdict, best score and commit</text>
+    <path d="M682 574v62" stroke="#d1d6e8"/>
+    <g class="icon" stroke="#00786c" transform="translate(714 577)">
+      <path d="M0 0v27h30M5 20h7v-7h8V6h9"/>
+    </g>
+    <text x="757" y="598" class="label">Run charts</text>
+    <text x="714" y="632">Score history, cost and GPU queue</text>
+  </g>
+</svg>

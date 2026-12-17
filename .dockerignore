@@ -1,0 +1,6 @@
+# The agent image build only needs pyproject.toml / uv.lock. Everything else is
+# excluded so runs/ (can be hundreds of GB), submodules and .git never enter the
+# build context.
+*
+!pyproject.toml
+!uv.lock

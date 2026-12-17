@@ -1,0 +1,2 @@
+{"uuid": "my-op-n1m", "axes": {"n": 1048576}, "inputs": {"x": {"type": "custom"}, "scale": {"type": "custom"}, "bias": {"type": "custom"}}, "tolerance": {"max_atol": 1e-05, "max_rtol": 1e-05}}
+{"uuid": "my-op-n64m", "axes": {"n": 67108864}, "inputs": {"x": {"type": "custom"}, "scale": {"type": "custom"}, "bias": {"type": "custom"}}, "tolerance": {"max_atol": 1e-05, "max_rtol": 1e-05}}

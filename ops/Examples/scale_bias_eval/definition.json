@@ -1,0 +1,35 @@
+{
+    "name": "scale_bias",
+    "description": "y = x * scale + bias, elementwise.",
+    "axes": {
+        "n": {
+            "type": "var",
+            "description": "Number of elements"
+        }
+    },
+    "custom_inputs_entrypoint": "get_inputs",
+    "inputs": {
+        "x": {
+            "shape": [
+                "n"
+            ],
+            "dtype": "float32"
+        },
+        "scale": {
+            "shape": null,
+            "dtype": "float32"
+        },
+        "bias": {
+            "shape": null,
+            "dtype": "float32"
+        }
+    },
+    "outputs": {
+        "y": {
+            "shape": [
+                "n"
+            ],
+            "dtype": "float32"
+        }
+    }
+}

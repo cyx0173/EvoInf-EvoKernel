@@ -1,0 +1,56 @@
+# pre-commit configuration (tests + coverage gate + code style).
+#
+# Why everything is repo: local + language: system: remote hook repositories may not be
+# reachable from every environment, and the system language uses the current interpreter /
+# environment instead of building an isolated venv (which would lack hiker's dependencies).
+# Same for ruff: `pip install ruff` into the current environment (ruff is not in uv.lock).
+#
+# Two gate levels:
+#   commit stage (pre-commit) -> ruff check (hard reject) + full pytest (any failure = hard reject)
+#                                + coverage_gate.py --mode warn    below threshold only warns (soft)
+#   push   stage (pre-push)   -> coverage_gate.py --mode enforce  below threshold rejects (hard)
+# The threshold is pyproject's [tool.coverage.report] fail_under; coverage_gate.py's --min
+# is used only when that is not set.
+#
+# Install: pre-commit install --install-hooks -t pre-commit -t pre-push
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  - repo: local
+    hooks:
+      # ---- commit stage: quick hygiene + soft coverage warning ----
+      # ruff is a **hard reject** (unlike the soft coverage warning): a lint issue is a
+      # one-line fix and usually a real bug (unused variable / undefined name), so there
+      # is no reason to let it into history. Lint only, no format; see [tool.ruff] in pyproject.
+      - id: ruff
+        name: ruff (lint, commit = hard reject)
+        entry: ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: pytest-fast
+        name: pytest (unit tests, quick run before commit)
+        entry: python -m pytest -q --cov=hiker --cov-report= --cov-fail-under=0
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
+      - id: coverage-warn
+        name: coverage gate (commit = soft warning)
+        entry: python tools/coverage_gate.py --mode warn
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
+      # ---- push stage: hard coverage gate ----
+      - id: coverage-enforce
+        name: coverage gate (push = hard reject)
+        entry: python tools/coverage_gate.py --mode enforce
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
