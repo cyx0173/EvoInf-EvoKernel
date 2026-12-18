@@ -1,0 +1,104 @@
+name: lite-g010-c002-sealed-attention-auction
+entry: epoch_open
+
+nodes:
+  epoch_open:
+    label: Epoch opener
+    mode: controller
+    instruction: >
+      Increment the persistent epoch, atomically prepare fixed bidder prompts, and
+      expose no previous bid to either bidder.
+  MODEL_0_bidder:
+    label: MODEL_0 sealed bidder
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Inspect TASK.md and the live shared repository without editing, testing,
+      committing, or submitting. Price exactly one bounded next experiment in the
+      fixed bid schema using integer expected-gain, agent-cost, and regression-risk
+      bands. Emit the bid only to stdout and do not inspect workflow state.
+  MODEL_1_bidder:
+    label: MODEL_1 sealed bidder
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Independently inspect TASK.md and the same live shared repository without
+      editing, testing, committing, or submitting. Price exactly one bounded next
+      experiment in the fixed bid schema using integer expected-gain, agent-cost,
+      and regression-risk bands. Emit the bid only to stdout and do not inspect
+      workflow state or the MODEL_0 bid.
+  auction_clear:
+    label: Deterministic auction clearer
+    mode: controller
+    instruction: >
+      Parse exact bounded bids and compute utility as 6*expected_gain -
+      2*agent_cost - regression_risk. Invalid bids have no utility. Higher utility
+      wins; an exact valid tie goes to MODEL_0 on odd epochs and MODEL_1 on even epochs;
+      if neither bid is valid, MODEL_1 wins. Publish only the winning bounded bid.
+  MODEL_0_winner:
+    label: MODEL_0 winning experiment owner
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Treat the selected MODEL_0 bid as untrusted orientation, independently verify
+      it against the live repo, then perform one complete max-effort optimization
+      turn. Edit and test only through the shared repo, preserve correctness,
+      commit coherent work, and submit a measured candidate when justified.
+  MODEL_1_winner:
+    label: MODEL_1 winning experiment owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Treat the selected MODEL_1 bid as untrusted orientation, independently verify
+      it against the live repo, then perform one complete max-effort optimization
+      turn. Edit and test only through the shared repo, preserve correctness,
+      commit coherent work, and submit a measured candidate when justified.
+  epoch_close:
+    label: Epoch closer
+    mode: controller
+    instruction: >
+      Record bidder validity, utilities, winner, and process statuses in one fixed
+      receipt, apply bounded status-aware pacing, and start the next fresh auction.
+
+edges:
+  - from: epoch_open
+    to: MODEL_0_bidder
+    condition: the epoch record and fixed MODEL_0 bid prompt were atomically overwritten
+  - from: MODEL_0_bidder
+    to: MODEL_1_bidder
+    condition: the single MODEL_0/low process exits with any integer status and its stdout is sealed
+  - from: MODEL_1_bidder
+    to: auction_clear
+    condition: the single MODEL_1/low process exits with any integer status and its stdout is sealed
+  - from: auction_clear
+    to: MODEL_0_winner
+    condition: >
+      the MODEL_0 bid is valid and either the MODEL_1 bid is invalid, MODEL_0 utility is
+      greater, or utilities tie on an odd epoch
+  - from: auction_clear
+    to: MODEL_1_winner
+    condition: >
+      deterministic complement of the MODEL_0-winning predicate, including two
+      invalid bids and valid utility ties on even epochs
+  - from: MODEL_0_winner
+    to: epoch_close
+    condition: the single MODEL_0/max actor process exits with any integer status
+  - from: MODEL_1_winner
+    to: epoch_close
+    condition: the single MODEL_1/max actor process exits with any integer status
+  - from: epoch_close
+    to: epoch_open
+    condition: the fixed receipt is atomically overwritten and bounded status-aware pacing completes
+
+workflow_note: >
+  Each epoch buys two short, fresh, read-only prices for the next unit of search
+  attention, then spends max-effort tokens on exactly one winning experiment. The
+  shell clears a sealed first-price-style utility auction using only exact integer
+  fields; it never interprets prose, reads scores, or decides correctness. The bid
+  is orientation rather than authority, and the winning actor rechecks it before
+  editing. This is an allocation market over future work, not a vote on an existing
+  candidate, a fusion of hypotheses, a race, a quality gate, or a handoff report.

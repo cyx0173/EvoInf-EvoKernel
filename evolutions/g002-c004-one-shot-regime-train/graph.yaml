@@ -1,0 +1,69 @@
+name: lite-g002-p004-once-plan-regime-train
+entry: MODEL_0_campaign_brief
+
+nodes:
+  MODEL_0_campaign_brief:
+    label: MODEL_0 one-shot architecture cartographer
+    agent: MODEL_0
+    effort: high
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the initial shared repository without modifying
+      any file. Produce one compact campaign brief for the implementation
+      actors: map the dsa_attention workload regimes, identify the current
+      implementation's likely limiting resources, rank at most three concrete
+      architecture hypotheses, and give falsification checks for each. Give
+      special attention to the large-workload weakness visible in prior
+      evidence. Do not test, submit, or use the network.
+  MODEL_1_large_regime:
+    label: MODEL_1 large-shape architecture owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the shared solution, existing local evidence, and the
+      one-shot MODEL_0 campaign brief. Preserve the strongest correct state and
+      run a concentrated implementation sprint on the bottlenecks that limit
+      large dsa_attention workloads. Make source changes only in solution/,
+      test with repository-provided commands, and submit only a correct,
+      evidence-backed candidate. On later visits, continue from measured
+      evidence rather than restarting architectural discovery.
+  MODEL_1_small_release:
+    label: MODEL_1 small-shape tuner and release owner
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, the shared solution, existing local evidence, and the
+      one-shot campaign brief. Audit the preceding large-regime work for
+      correctness and integration, then tune dispatch and fast paths for small
+      workloads without sacrificing large-workload gains. Make source changes
+      only in solution/, run the prescribed tests, and own selective submission
+      of the best balanced candidate. Leave explicit evidence in the existing
+      repo state for the next large-regime pass.
+
+edges:
+  - from: MODEL_0_campaign_brief
+    to: MODEL_1_large_regime
+    condition: the one-shot advisor invocation exits or exhausts its two bounded attempts
+    note: Persist any advisor output and begin implementation; MODEL_0 is not revisited.
+  - from: MODEL_1_large_regime
+    to: MODEL_1_small_release
+    condition: the large-regime actor invocation exits or exhausts its two bounded attempts
+    note: Every architecture pass receives an integration and small-shape release pass.
+  - from: MODEL_1_small_release
+    to: MODEL_1_large_regime
+    condition: the small-release actor invocation exits or exhausts its two bounded attempts
+    note: Continue the fixed complementary-regime training loop until the external controller stops it.
+
+workflow_note: >
+  MODEL_0/high performs exactly one read-only architectural reconnaissance, whose
+  fixed captured output is reused as a campaign prior. The recurrent graph is a
+  deterministic MODEL_1/max large-workload architecture pass followed by a
+  MODEL_1/high small-workload integration and release pass. This deliberately
+  removes reactive content-hash gates, recurring triage, and rescue/reframe
+  branches: specialization is scheduled on every cycle so coverage cannot be
+  skipped by a misleading no-change signal. Execution is serialized in one
+  shared cell repo, each node has at most two attempts with five-second bounded
+  failure backoff, fixed runtime files prevent per-cycle artifact growth, and
+  workspace timeout and judge budget remain external.

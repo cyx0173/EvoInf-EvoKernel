@@ -1,0 +1,88 @@
+name: lite-g010-c004-renewable-work-lease
+entry: MODEL_1_lease_open
+
+nodes:
+  MODEL_1_lease_open:
+    label: MODEL_1 renewable-lease opener
+    mode: controller
+    instruction: >
+      Snapshot the live solution fingerprint, open a 300-second inactivity lease,
+      and atomically publish the epoch prompt and receipt. This node performs no
+      model work, source mutation, evaluation, or routing judgment.
+  MODEL_1_incumbent_tenant:
+    label: MODEL_1 max incumbent tenant
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own the live incumbent for one renewable turn. Inspect TASK.md and the
+      repository, preserve correct strong work, implement and test concrete
+      dsa_attention improvements, and commit or submit only when justified. Each
+      observed change to regular-file content under solution renews the controller's
+      inactivity lease; do not create meaningless changes to renew it.
+  MODEL_1_lease_settle:
+    label: MODEL_1 lease settlement
+    mode: controller
+    instruction: >
+      Reap the MODEL_1 process after natural exit or deterministic lease expiry,
+      record status, renewal count, and boundary reason, then perform bounded
+      status-aware pacing. Retain the live solution exactly as left by the actor.
+  MODEL_0_lease_open:
+    label: MODEL_0 renewable-lease opener
+    mode: controller
+    instruction: >
+      Snapshot the inherited live solution fingerprint, open a 300-second inactivity
+      lease, and atomically publish the epoch prompt and receipt. This node performs
+      no model work, source mutation, evaluation, or routing judgment.
+  MODEL_0_incumbent_tenant:
+    label: MODEL_0 max incumbent tenant
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Own the inherited live incumbent for one renewable turn. Inspect TASK.md and
+      the repository, challenge limiting assumptions, implement and test concrete
+      dsa_attention improvements, and commit or submit only when justified. Each
+      observed change to regular-file content under solution renews the controller's
+      inactivity lease; do not create meaningless changes to renew it.
+  MODEL_0_lease_settle:
+    label: MODEL_0 lease settlement
+    mode: controller
+    instruction: >
+      Reap the MODEL_0 process after natural exit or deterministic lease expiry, record
+      status, renewal count, and boundary reason, then perform bounded status-aware
+      pacing. Retain the live solution exactly as left by the actor.
+
+edges:
+  - from: MODEL_1_lease_open
+    to: MODEL_1_incumbent_tenant
+    condition: the initial solution fingerprint, epoch, prompt, and 300-second lease receipt are atomically published
+  - from: MODEL_1_incumbent_tenant
+    to: MODEL_1_lease_settle
+    condition: the MODEL_1 process exits naturally, or 300 consecutive seconds pass without a changed solution regular-file fingerprint
+    observable: a five-second controller poll observes process liveness and a content fingerprint; every changed fingerprint renews the inactivity deadline
+  - from: MODEL_1_lease_settle
+    to: MODEL_0_lease_open
+    condition: the MODEL_1 child is reaped, a settlement receipt is atomically published, and bounded pacing completes
+  - from: MODEL_0_lease_open
+    to: MODEL_0_incumbent_tenant
+    condition: the inherited solution fingerprint, epoch, prompt, and 300-second lease receipt are atomically published
+  - from: MODEL_0_incumbent_tenant
+    to: MODEL_0_lease_settle
+    condition: the MODEL_0 process exits naturally, or 300 consecutive seconds pass without a changed solution regular-file fingerprint
+    observable: a five-second controller poll observes process liveness and a content fingerprint; every changed fingerprint renews the inactivity deadline
+  - from: MODEL_0_lease_settle
+    to: MODEL_1_lease_open
+    condition: the MODEL_0 child is reaped, a settlement receipt is atomically published, and bounded pacing completes
+
+workflow_note: >
+  Two max-effort incumbent tenants alternate through renewable work leases. A turn
+  has no fixed total duration: each newly observed concrete solution state renews
+  its 300-second inactivity deadline. Natural exit or one full inactive interval
+  closes the lease, retains live work, and hands the incumbent to the other model.
+  The fingerprint controls only when the already-selected turn ends; it never
+  scores work, selects a successor, changes effort, rolls source back, or gates
+  release. Exactly one model child or tracked pause runs at once. Fixed controller
+  artifacts are overwritten, failures receive capped backoff, and external timeout,
+  judge budget, authoritative scoring, early stop, and token accounting remain
+  external.

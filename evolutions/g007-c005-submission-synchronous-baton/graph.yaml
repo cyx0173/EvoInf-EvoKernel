@@ -1,0 +1,107 @@
+name: lite-g007-c005-submission-synchronous-baton
+entry: arm_MODEL_1_watch
+
+nodes:
+  arm_MODEL_1_watch:
+    label: Arm MODEL_1 submission boundary
+    kind: controller
+    instruction: >
+      Record the sorted set of existing cell-scoped judge feedback paths and
+      prepare one MODEL_1 prompt. This shell-only node launches no model, changes
+      no repository file, and never reads a score or correctness result.
+  MODEL_1_submission_sprint:
+    label: MODEL_1 submission-bounded convergence sprint
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared repository, and
+      ordinary local evidence. Preserve the strongest correct incumbent and own
+      one focused end-to-end optimization sprint: choose a high-leverage next
+      experiment, implement and test it, and make at most one justified
+      submission through the repository-provided path. Exit after that feedback
+      arrives or when no justified submission is ready. The controller may end
+      the sprint as soon as a new feedback file becomes observable.
+  settle_MODEL_1_boundary:
+    label: Settle MODEL_1 first-event boundary
+    kind: controller
+    instruction: >
+      While MODEL_1 runs, poll only feedback-file path existence and process
+      liveness. At the first polling boundary with a new feedback path, stop and
+      reap MODEL_1; otherwise reap it when it exits. Record the reason and apply
+      bounded status-aware pacing. Feedback contents are never parsed.
+  arm_MODEL_0_watch:
+    label: Arm MODEL_0 submission boundary
+    kind: controller
+    instruction: >
+      Record a fresh sorted set of existing cell-scoped judge feedback paths and
+      prepare one MODEL_0 prompt. This shell-only node launches no model, changes
+      no repository file, and never reads a score or correctness result.
+  MODEL_0_submission_sprint:
+    label: MODEL_0 submission-bounded discontinuity sprint
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared repository, and
+      ordinary local evidence. Challenge one limiting assumption with a
+      materially different but bounded architecture, specialization, or
+      dispatch experiment. Implement and test it while preserving correctness,
+      and make at most one justified submission through the repository-provided
+      path. Exit after that feedback arrives or when no justified submission is
+      ready. The controller may end the sprint as soon as a new feedback file
+      becomes observable.
+  settle_MODEL_0_boundary:
+    label: Settle MODEL_0 first-event boundary
+    kind: controller
+    instruction: >
+      While MODEL_0 runs, poll only feedback-file path existence and process
+      liveness. At the first polling boundary with a new feedback path, stop and
+      reap MODEL_0; otherwise reap it when it exits. Record the reason and apply
+      bounded status-aware pacing. Feedback contents are never parsed.
+
+edges:
+  - from: arm_MODEL_1_watch
+    to: MODEL_1_submission_sprint
+    condition: the pre-sprint feedback-path manifest and fixed prompt are complete
+    note: Start exactly one max-effort live-repository convergence sprint.
+  - from: MODEL_1_submission_sprint
+    to: settle_MODEL_1_boundary
+    condition: >
+      the MODEL_1 process exits, or a feedback.txt path absent from the armed
+      manifest becomes observable; if both are first observed together, the
+      feedback event has declared priority
+    note: Node completion is the first observable submission-or-exit event, not a quality route.
+  - from: settle_MODEL_1_boundary
+    to: arm_MODEL_0_watch
+    condition: MODEL_1 is terminated if needed, reaped, and bounded pacing completes
+    note: Every MODEL_1 outcome passes the baton to one fresh MODEL_0 sprint.
+  - from: arm_MODEL_0_watch
+    to: MODEL_0_submission_sprint
+    condition: the pre-sprint feedback-path manifest and fixed prompt are complete
+    note: Start exactly one high-effort live-repository discontinuity sprint.
+  - from: MODEL_0_submission_sprint
+    to: settle_MODEL_0_boundary
+    condition: >
+      the MODEL_0 process exits, or a feedback.txt path absent from the armed
+      manifest becomes observable; if both are first observed together, the
+      feedback event has declared priority
+    note: Node completion is the first observable submission-or-exit event, not a quality route.
+  - from: settle_MODEL_0_boundary
+    to: arm_MODEL_1_watch
+    condition: MODEL_0 is terminated if needed, reaped, and bounded pacing completes
+    note: Every MODEL_0 outcome passes the baton to one fresh MODEL_1 sprint.
+
+workflow_note: >
+  This is a submission-synchronous, first-event baton. Each full actor receives
+  the live shared repo and may make at most one justified submission. Shell
+  control arms a read-only set of existing feedback paths and ends the actor at
+  whichever occurs first: ordinary process exit or appearance of a new feedback
+  path. It never parses feedback contents, scores quality, chooses among roles,
+  preserves alternatives, resumes sessions, transports model prose, or runs
+  agents concurrently. Every outcome follows the same six-node ring. MODEL_1/max
+  supplies convergence and MODEL_0/high supplies architectural discontinuity;
+  feedback arrival only bounds a turn so the other model sees the post-submit
+  repository promptly. Polling, process count, runtime files, and failure
+  backoff are bounded, while workspace timeout, judge budget, scoring, and token
+  accounting remain external.

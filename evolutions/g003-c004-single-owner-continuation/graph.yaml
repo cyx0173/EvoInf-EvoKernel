@@ -1,0 +1,37 @@
+name: lite-g003-c004-single-owner-continuation
+entry: MODEL_1_incumbent_owner
+
+nodes:
+  MODEL_1_incumbent_owner:
+    label: MODEL_1 max-effort incumbent owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the current shared cell repository and its existing
+      local evidence, and own one complete evidence-driven optimization turn.
+      Preserve the strongest correct incumbent, choose one high-leverage next
+      experiment rather than restarting broad discovery, implement only in
+      solution/, run repository-provided correctness and performance checks,
+      repair or restore regressions, and submit only a measured candidate that
+      justifies scarce judge budget. Leave the shared repository in a coherent
+      state for the next owner invocation.
+
+edges:
+  - from: MODEL_1_incumbent_owner
+    to: MODEL_1_incumbent_owner
+    condition: the MODEL_1 invocation exits, with either zero or nonzero status
+    note: >
+      After a bounded status-aware pause, execute another full owner turn from
+      the resulting shared state; this self-edge always runs a real agent.
+
+workflow_note: >
+  One MODEL_1/max actor repeatedly owns exploration, implementation, verification,
+  preservation, and selective submission in the shared cell repository. There
+  is no route gate, advisor join, fixed multi-role curriculum, or scheduled
+  reset. Each graph traversal consists of one complete foreground agent
+  invocation, so the self-edge is real work rather than an empty loop. The
+  runner keeps only one child process, overwrites fixed runtime files, waits
+  three seconds after success, and applies capped 5/10/20/30-second pacing after
+  consecutive process failures. Workspace timeout, judge budget, and
+  authoritative evaluation remain external.

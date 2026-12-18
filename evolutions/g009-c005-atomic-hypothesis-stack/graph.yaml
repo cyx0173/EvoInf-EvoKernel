@@ -1,0 +1,77 @@
+name: lite-g009-c005-atomic-hypothesis-stack
+entry: epoch_open
+
+nodes:
+  epoch_open:
+    label: Atomic stack epoch open
+    type: controller
+    mode: controller
+    instruction: >
+      Record the current Git HEAD and working-tree status, increment the epoch,
+      and atomically write the fixed MODEL_0 prompt. This node launches no model,
+      changes no repository source, and makes no routing decision.
+  MODEL_0_stacksmith:
+    label: MODEL_0 atomic hypothesis stacksmith
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Work in the one live shared repository. In one bounded campaign, develop
+      two or three separable optimization mechanisms when justified, testing
+      and appending each coherent mechanism as its own ordinary Git commit.
+      Do not rewrite pre-epoch history and do not submit.
+  stack_receipt:
+    label: Git stack receipt
+    type: controller
+    mode: controller
+    instruction: >
+      Observe the post-MODEL_0 HEAD, ancestry, commit span, and working-tree status;
+      atomically publish a bounded receipt and the fixed MODEL_1 prompt. The
+      observation never admits, rejects, restores, copies, or routes source.
+  MODEL_1_stack_curator:
+    label: MODEL_1 causal stack curator
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own the live repository and inspect the actual MODEL_0 commit stack at commit
+      and diff granularity. Test causal contributions, preserve, rework, or
+      revert mechanisms as warranted, continue deep optimization, and be the
+      sole workflow submitter.
+  epoch_close:
+    label: Atomic stack epoch close
+    type: controller
+    mode: controller
+    instruction: >
+      Record the final HEAD and status, apply bounded status-aware pacing, and
+      begin the next epoch. All process outcomes take the same successor.
+
+edges:
+  - from: epoch_open
+    to: MODEL_0_stacksmith
+    condition: epoch record and fixed MODEL_0 prompt are atomically written
+  - from: MODEL_0_stacksmith
+    to: stack_receipt
+    condition: the single MODEL_0 process exits with any status
+  - from: stack_receipt
+    to: MODEL_1_stack_curator
+    condition: bounded observational stack receipt and fixed MODEL_1 prompt are atomically written
+  - from: MODEL_1_stack_curator
+    to: epoch_close
+    condition: the single MODEL_1 process exits with any status
+  - from: epoch_close
+    to: epoch_open
+    condition: final receipt is written and bounded status-aware pacing completes
+
+workflow_note: >
+  This is a branch-free causal batching loop over one live Git repository.
+  MODEL_0/high is an implementation stacksmith, not an advisor or candidate lane:
+  it tries several separable mechanisms in one context and preserves justified
+  intermediate states as ordinary descendant commits, but never submits.
+  MODEL_1/max receives the live repository and curates that lossless causal stack,
+  using normal Git history and tests rather than a prose relay, candidate copy,
+  quality gate, commit-coherence valve, or controller selection. MODEL_1 alone may
+  submit. Shell nodes only record bounded receipts and pace failures; ancestry,
+  commit count, status, scores, tokens, model text, and process outcomes never
+  select an edge. Exactly one model process or bounded pause is active. Timeout,
+  judge budget, authoritative scoring, and token accounting remain external.

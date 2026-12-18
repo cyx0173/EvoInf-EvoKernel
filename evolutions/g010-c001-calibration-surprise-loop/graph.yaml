@@ -1,0 +1,68 @@
+name: lite-g010-c001-calibration-surprise-loop
+entry: MODEL_1_predictive_owner
+
+nodes:
+  MODEL_1_predictive_owner:
+    label: Predictive incumbent owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own the live incumbent, perform one focused evidence-producing optimization
+      turn, commit and submit when justified, and finish with exactly one sealed
+      prediction for the next MODEL_1 turn's local certificate class.
+  calibration_gate:
+    label: Empirical calibration gate
+    mode: controller
+    instruction: >
+      Read only the MODEL_1 exit status, rows normally appended to repo/benchmark.csv
+      during this visit, the prior sealed expectation, and the new fixed-format
+      expectation. Classify the visit COMPLETE, INCOMPLETE, or ABSENT and apply the
+      closed calibration predicate without interpreting scores or model prose.
+  MODEL_0_surprise_rebaser:
+    label: Surprise-driven model rebaser
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Run only on the calibration complement. Inspect the live repo and the exact
+      prediction-versus-observation receipt, revise the faulty optimization model,
+      implement and test one concrete architectural discontinuity, and do not
+      commit or submit.
+  forecast_reset:
+    label: Forecast reset
+    mode: controller
+    instruction: >
+      After MODEL_0 exits, invalidate the now-stale MODEL_1 forecast, publish a fixed
+      reset receipt, and return ownership to an uncalibrated MODEL_1 bootstrap turn.
+
+edges:
+  - from: MODEL_1_predictive_owner
+    to: calibration_gate
+    condition: the single MODEL_1 process exits with any integer status
+  - from: calibration_gate
+    to: MODEL_1_predictive_owner
+    condition: >
+      MODEL_1_exit == 0, the newly emitted NEXT_EXPECTATION is exactly one valid
+      COMPLETE or INCOMPLETE marker, and either the prior expectation is NONE or
+      the observed class exactly equals that prior expectation
+  - from: calibration_gate
+    to: MODEL_0_surprise_rebaser
+    condition: >
+      deterministic complement: MODEL_1 failed, the new marker is missing or
+      malformed, or a non-NONE prior expectation differs from the observed
+      COMPLETE, INCOMPLETE, or ABSENT class
+  - from: MODEL_0_surprise_rebaser
+    to: forecast_reset
+    condition: the single MODEL_0 process exits with any integer status
+  - from: forecast_reset
+    to: MODEL_1_predictive_owner
+    condition: prior expectation is atomically reset to NONE and bounded pacing completes
+
+workflow_note: >
+  MODEL_1/max is the sole incumbent, commit, and submission owner. Each MODEL_1 visit
+  leaves a two-valued forecast for its next visit. Accurate empirical expectations
+  preserve ownership; prediction error, absent measurement, malformed forecasting,
+  or process failure spends one MODEL_0/high discontinuity turn and then clears the
+  stale forecast. The shell never routes on speedup magnitude, improvement, source
+  change, token count, elapsed time, model preference, or authoritative feedback.

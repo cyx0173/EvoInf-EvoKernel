@@ -1,0 +1,124 @@
+name: lite-g003-c001-authoritative-frontier-ratchet
+entry: MODEL_1_frontier_driver
+
+nodes:
+  MODEL_1_frontier_driver:
+    label: MODEL_1 authoritative-frontier driver and sole submitter
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repo/AGENTS.md, the shared repository, the latest read-only
+      authoritative feedback, and the best all-geomean observed by this flow.
+      Own one bounded end-to-end optimization attempt: integrate or repair the
+      current shared candidate, use existing local tests and profiling tools,
+      preserve the strongest correct state, and submit at most one justified
+      artifact through the repository-provided submission path. After its judge
+      feedback arrives, yield immediately so the controller can classify it.
+  MODEL_0_large_breaker:
+    label: MODEL_0 measured large-regime plateau breaker
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      A newly accepted authoritative submission failed to advance the flow's
+      all-geomean frontier and its large geomean was no greater than its small
+      geomean. Use that feedback and the shared repo to implement and locally
+      test one materially different large-regime optimization. Do not submit;
+      leave the measured idea for the MODEL_1 frontier driver to integrate and
+      judge once.
+  MODEL_0_small_guard:
+    label: MODEL_0 measured small-regime guardrail breaker
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      A newly accepted authoritative submission failed to advance the flow's
+      all-geomean frontier and its small geomean was lower than its large
+      geomean. Implement and locally test one focused small-regime or dispatch
+      improvement without sacrificing the stronger regime. Do not submit; leave
+      integration and the next authoritative decision to the MODEL_1 driver.
+  MODEL_0_search_reframe:
+    label: MODEL_0 no-feedback search reframe
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding max-effort driver turn produced no new judge feedback.
+      Inspect the shared repo and local evidence, challenge the current search
+      assumptions, and implement and locally test one concrete alternative that
+      can become a submission candidate. Do not submit; hand the resulting state
+      back to the sole submission owner.
+  MODEL_1_validity_repair:
+    label: MODEL_1 rejected-feedback validity repair
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      New judge feedback arrived but no accepted feedback with parseable large,
+      small, and all geomeans was present. Read the rejection or error text,
+      diagnose correctness, packaging, or evaluation failure, and repair and
+      locally test the shared candidate. Do not submit in this node; return the
+      repaired state to the max-effort frontier driver for one controlled try.
+
+edges:
+  - from: MODEL_1_frontier_driver
+    to: MODEL_1_frontier_driver
+    condition: >
+      Among feedback files not previously seen by the controller, at least one
+      is an accepted result with parseable large, small, and all geomeans, and
+      the accepted result having the greatest all geomean has all greater than
+      the controller's prior best all geomean.
+    note: Continue the productive owner without paying for a handoff; the self-edge executes a fresh full driver turn.
+  - from: MODEL_1_frontier_driver
+    to: MODEL_0_large_breaker
+    condition: >
+      A parseable accepted result is newly visible, its selected all geomean is
+      not greater than the prior best, and its large geomean is less than or
+      equal to its small geomean.
+    note: Spend cross-model max effort only on a judge-confirmed plateau whose weaker regime is large.
+  - from: MODEL_1_frontier_driver
+    to: MODEL_0_small_guard
+    condition: >
+      A parseable accepted result is newly visible, its selected all geomean is
+      not greater than the prior best, and its large geomean is greater than its
+      small geomean.
+    note: Repair the measured small-workload guardrail only when it is actually weaker.
+  - from: MODEL_1_frontier_driver
+    to: MODEL_0_search_reframe
+    condition: no previously unseen feedback.txt file exists after the driver invocation
+    note: A turn without a judge event receives one cross-model implementation reframe.
+  - from: MODEL_1_frontier_driver
+    to: MODEL_1_validity_repair
+    condition: >
+      At least one previously unseen feedback.txt file exists, but none is an
+      accepted result with all three geomeans parseable.
+    note: Rejections, throttles, errors, and malformed feedback take a focused repair path.
+  - from: MODEL_0_large_breaker
+    to: MODEL_1_frontier_driver
+    condition: the single MODEL_0 invocation exits, with any exit status
+    note: Return the locally tested large-regime candidate to the sole submitter.
+  - from: MODEL_0_small_guard
+    to: MODEL_1_frontier_driver
+    condition: the single MODEL_0 invocation exits, with any exit status
+    note: Return the guardrail candidate to the sole submitter.
+  - from: MODEL_0_search_reframe
+    to: MODEL_1_frontier_driver
+    condition: the single MODEL_0 invocation exits, with any exit status
+    note: Let MODEL_1 integrate and judge the reframed candidate.
+  - from: MODEL_1_validity_repair
+    to: MODEL_1_frontier_driver
+    condition: the single MODEL_1 repair invocation exits, with any exit status
+    note: Give the repaired state one controlled max-effort submission opportunity.
+
+workflow_note: >
+  The shell maintains a monotone set of judge feedback paths and a numeric best
+  accepted all-geomean. MODEL_1/max is the only submitter. A newly accepted strict
+  frontier improvement takes a real-work self-edge and keeps MODEL_1 on the
+  productive line. A non-improving accepted result deterministically invokes
+  MODEL_0 for whichever authoritative regime is weaker; missing feedback invokes a
+  search reframe; rejected or unusable feedback invokes MODEL_1 validity repair.
+  Every helper runs once and returns to the driver without submitting. Feedback
+  parsing is fixed shell logic over read-only judge text, ties between multiple
+  accepted results select the lexicographically first path, execution is
+  serialized, and external controllers retain timeout and judge-budget authority.

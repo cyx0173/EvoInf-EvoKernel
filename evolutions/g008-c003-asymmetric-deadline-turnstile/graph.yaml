@@ -1,0 +1,85 @@
+name: lite-g008-c003-asymmetric-deadline-turnstile
+entry: MODEL_1_convergence_quantum
+
+nodes:
+  MODEL_1_convergence_quantum:
+    label: MODEL_1 deadline-bounded convergence quantum
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    deadline_seconds: 900
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      ordinary local evidence. Own one deep convergence quantum: preserve the
+      strongest correct incumbent, implement and test the highest-value justified
+      improvement, and commit or submit only a correctness-supported measured
+      candidate through repository-provided mechanisms. This is the sole release
+      node. The runner will terminate this invocation at 900 seconds, so keep the
+      live solution coherent at natural checkpoints and do not start detached work.
+  settle_MODEL_1_quantum:
+    label: MODEL_1 quantum settlement
+    kind: controller
+    instruction: >
+      Record whether the MODEL_1 invocation exited naturally or reached its fixed
+      monotonic deadline, retain the live repository exactly as left by the
+      invocation, apply bounded status-aware pacing, and dispatch MODEL_0. Do not
+      inspect scores, feedback, source quality, model text, or token usage.
+  MODEL_0_discontinuity_quantum:
+    label: MODEL_0 deadline-bounded discontinuity quantum
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    deadline_seconds: 480
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      ordinary local evidence. Challenge one limiting assumption with a bounded
+      architecture, specialization, scheduling, or dispatch experiment. Edit and
+      test only in the shared repository, preserve or restore a coherent correct
+      state, and leave concrete work for MODEL_1. Do not commit or submit. The runner
+      will terminate this invocation at 480 seconds, so checkpoint coherent source
+      before long tests and do not start detached work.
+  settle_MODEL_0_quantum:
+    label: MODEL_0 quantum settlement
+    kind: controller
+    instruction: >
+      Record whether the MODEL_0 invocation exited naturally or reached its fixed
+      monotonic deadline, retain the live repository exactly as left by the
+      invocation, apply bounded status-aware pacing, and dispatch MODEL_1. Do not
+      inspect scores, feedback, source quality, model text, or token usage.
+
+edges:
+  - from: MODEL_1_convergence_quantum
+    to: settle_MODEL_1_quantum
+    condition: >
+      first of direct process exit or the observable 900-second monotonic deadline;
+      at the deadline the controller sends TERM, allows 15 seconds of grace, then KILL
+    note: A hard work quantum bounds one max-effort context without a quality route.
+  - from: settle_MODEL_1_quantum
+    to: MODEL_0_discontinuity_quantum
+    condition: the fixed settlement receipt is written and bounded pacing completes
+    note: Every MODEL_1 outcome receives exactly one shorter cross-model quantum.
+  - from: MODEL_0_discontinuity_quantum
+    to: settle_MODEL_0_quantum
+    condition: >
+      first of direct process exit or the observable 480-second monotonic deadline;
+      at the deadline the controller sends TERM, allows 15 seconds of grace, then KILL
+    note: A hard work quantum bounds architecture search and prevents monopolization.
+  - from: settle_MODEL_0_quantum
+    to: MODEL_1_convergence_quantum
+    condition: the fixed settlement receipt is written and bounded pacing completes
+    note: Return the retained live state to the longer sole-release quantum.
+
+workflow_note: >
+  This is a serialized asymmetric preemptive turnstile. MODEL_1/max receives at most
+  900 seconds for convergence and sole release; MODEL_0/high receives at most 480
+  seconds for a concrete discontinuity without release authority. A shell deadline
+  is part of node completion, not a branch: natural exits, failures, and deadline
+  terminations all take the same successor. Unlike elapsed-engagement allocation or
+  service-time queues, duration never selects a role or effort and no cumulative
+  service is stored. Unlike submission-synchronous control, no feedback path is
+  watched and submission cannot end a quantum. There is no concurrent lane, source
+  lease, snapshot, candidate copy, rollback, model-text relay, ballot, score gate,
+  token governor, fixed multi-pass curriculum, or persistent model session. Exactly
+  one agent invocation is active, controller files are overwritten, and external
+  systems retain workspace timeout, judge budget, authoritative scoring, early stop,
+  and real-token accounting.

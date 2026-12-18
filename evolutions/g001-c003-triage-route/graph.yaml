@@ -1,0 +1,62 @@
+name: lite-g001-p003-gated-convergence
+entry: MODEL_0_triage
+nodes:
+  MODEL_0_triage:
+    label: MODEL_0 low-cost read-only route selector
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the current shared repo without modifying it. Decide
+      whether the next cycle needs a materially new kernel strategy (EXPLORE) or
+      focused repair and tuning of the current best implementation (REFINE). End
+      with exactly one ballot line: decision=EXPLORE or decision=REFINE.
+  MODEL_0_explorer:
+    label: MODEL_0 conditional strategy explorer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Run only after a valid EXPLORE ballot. In the shared repo, pursue one
+      materially different, high-leverage dsa_attention strategy, test it, retain
+      the best correct state, and submit only when justified. Never modify the
+      task, benchmark, judge, harness, or submission machinery and never download.
+  MODEL_1_converger:
+    label: MODEL_1 implementation owner and converger
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect TASK.md, the shared repo, and the latest MODEL_0 diagnostic or changes.
+      Own correctness and performance convergence: implement or repair the most
+      promising path, run allowed tests, preserve the best solution, and make a
+      meaningful submission when ready. Never modify the task, benchmark, judge,
+      harness, or submission machinery and never download.
+edges:
+  - from: MODEL_0_triage
+    to: MODEL_0_explorer
+    condition: >
+      The triage command succeeds and its output contains exactly one standalone
+      decision=EXPLORE line and no standalone decision=REFINE line.
+    note: A valid EXPLORE ballot spends a high-effort MODEL_0 turn on novelty.
+  - from: MODEL_0_triage
+    to: MODEL_1_converger
+    condition: >
+      The EXPLORE condition is false, including a valid REFINE ballot, ambiguous
+      or missing ballot, or triage command failure.
+    note: Deterministic fail-closed route avoids wasting an exploratory turn.
+  - from: MODEL_0_explorer
+    to: MODEL_1_converger
+    condition: The explorer process exits, whether successfully or unsuccessfully.
+    note: MODEL_1 validates and converges every attempted exploration.
+  - from: MODEL_1_converger
+    to: MODEL_0_triage
+    condition: The converger process exits, whether successfully or unsuccessfully.
+    note: Reassess the shared state before allocating another expensive turn.
+workflow_note: >
+  A sequential, bounded-process conditional loop in one shared repo. MODEL_0/low is
+  a read-only gate. Only an unambiguous EXPLORE ballot invokes MODEL_0/high; every
+  other outcome goes directly to MODEL_1/max. MODEL_1 always owns convergence, after
+  which the loop returns to triage. The shell parser, not an agent, selects the
+  edge; invalid ballots deterministically mean REFINE. Fixed output files prevent
+  log growth, and status-aware backoff is capped at 60 seconds.

@@ -1,0 +1,126 @@
+name: lite-g007-c003-inline-consultation-interrupt
+entry: epoch_open
+
+nodes:
+  epoch_open:
+    label: Open one live-owner epoch
+    kind: controller
+    instruction: >
+      Increment the bounded epoch identifier, remove only the fixed stale request
+      and answer files, render prompts, launch exactly one MODEL_1 owner, and open
+      one request window. This controller runs no model.
+  MODEL_1_live_owner:
+    label: MODEL_1 live owner with optional interrupt request
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own one complete end-to-end optimization turn in the live shared repo:
+      inspect, implement, test, preserve or restore the strongest correct state,
+      and submit only a measured justified candidate. If and only if an
+      architecture-level uncertainty is blocking a high-value choice, atomically
+      publish one bounded consultation request and continue useful work while
+      periodically checking for the inline answer. Never wait for an answer.
+  request_window:
+    label: Demand-driven request watcher
+    kind: controller
+    instruction: >
+      While the MODEL_1 owner remains alive, watch the single fixed request path.
+      Dispatch one consultant only if the file is regular, at most 4096 bytes,
+      and exactly matches the current epoch's four-line schema. Invalid or absent
+      requests consume no agent tokens. This controller runs no model.
+  MODEL_0_inline_consultant:
+    label: MODEL_0 inline architecture consultant
+    agent: MODEL_0
+    effort: high
+    mode: advisor
+    instruction: >
+      Answer the one concrete current-epoch question while the requesting MODEL_1
+      owner is still active. Read TASK.md, repository instructions, and the live
+      shared repo, but do not modify files, test, commit, submit, start background
+      work, or inspect controller state beyond the supplied request. Give concise,
+      actionable architecture analysis with a discriminating check and main risk.
+  answer_publish:
+    label: Publish bounded same-turn answer
+    kind: controller
+    instruction: >
+      If MODEL_0 exits before the owner, atomically publish its direct exit status
+      and at most the final 8192 bytes of output to the fixed answer path. Do not
+      parse, score, vote on, or use the answer to select a later actor.
+  owner_resume_watch:
+    label: Close consultation admission
+    kind: controller
+    instruction: >
+      After the sole answer is published, keep the request window permanently
+      closed and wait for the already-running MODEL_1 owner to finish. Launch no
+      additional model.
+  epoch_close:
+    label: Reap epoch and pace restart
+    kind: controller
+    instruction: >
+      Reap the MODEL_1 owner and any consultant. If the owner won the same polling
+      boundary or exited while MODEL_0 was active, terminate and reap MODEL_0 without
+      publishing a stale answer. Record one fixed transition and apply bounded
+      status-aware pacing before the next epoch.
+
+edges:
+  - from: epoch_open
+    to: MODEL_1_live_owner
+    condition: the current epoch files and owner prompt are complete and no prior child is running
+    dispatch: simultaneous_with_request_window
+    note: Launch exactly one max-effort live-repository owner.
+  - from: epoch_open
+    to: request_window
+    condition: the MODEL_1 owner PID is recorded for the current epoch
+    dispatch: simultaneous_with_MODEL_1_live_owner
+    note: Monitor one bounded request path while that same owner works.
+  - from: MODEL_1_live_owner
+    to: epoch_close
+    condition: the single MODEL_1 owner process exits with any status
+    join: epoch_reap
+    note: Owner exit always closes the epoch, including during consultation.
+  - from: request_window
+    to: MODEL_0_inline_consultant
+    condition: >
+      owner_is_running AND consultant_not_previously_launched AND request_is_a_regular_file
+      AND request_bytes_in_1_to_4096 AND request_is_exactly_four_lines with current epoch
+    note: Spend one MODEL_0/high call only on an explicit well-formed in-turn request.
+  - from: request_window
+    to: epoch_close
+    condition: the owner exits before a valid current-epoch request is observed
+    note: An absent or malformed request adds zero agent calls.
+  - from: MODEL_0_inline_consultant
+    to: answer_publish
+    condition: the MODEL_0 process exits with any status while the MODEL_1 owner is still observably running
+    note: Transport one bounded answer back into the same owner invocation.
+  - from: MODEL_0_inline_consultant
+    to: epoch_close
+    condition: >
+      the MODEL_1 owner exits before MODEL_0, or both are first observed exited at the
+      same polling boundary where declared owner priority applies
+    note: Cancel and reap late consultation; never carry it to another epoch.
+  - from: answer_publish
+    to: owner_resume_watch
+    condition: the bounded answer was atomically published while the owner remained alive
+    note: The already-running owner may consume it; no model is restarted or resumed.
+  - from: owner_resume_watch
+    to: epoch_close
+    condition: the already-running MODEL_1 owner exits with any status
+    note: At most one consultation can occur in an epoch.
+  - from: epoch_close
+    to: epoch_open
+    condition: all current-epoch children are reaped and bounded status-aware pacing completes
+    note: Begin a fresh owner invocation with empty request and answer slots.
+
+workflow_note: >
+  A fresh MODEL_1/max owner performs a complete live-repo optimization turn while
+  a zero-token watcher offers one optional interrupt slot. The owner itself may
+  atomically ask one bounded question; only then does a MODEL_0/high read-only
+  consultant run concurrently and, if it finishes in time, receive a bounded
+  answer path visible to that same still-running owner. Owner exit always wins
+  a same-poll tie and cancels late consultation. There is no candidate copy,
+  rollback, score gate, benchmark classifier, fixed role cadence, route ballot,
+  service scheduler, persistent session, predecessor relay, or next-epoch
+  mailbox. Exactly one editor/submitter exists, at most two children run, all
+  state files are fixed and overwritten, and external systems retain timeout,
+  judge, scoring, early-stop, and token authority.

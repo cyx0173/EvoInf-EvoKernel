@@ -1,0 +1,73 @@
+name: lite-g004-c001-service-time-fair-queue
+entry: MODEL_1_deep_lane
+
+nodes:
+  MODEL_1_deep_lane:
+    label: MODEL_1 deep convergence lane
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared-repo source,
+      and existing local evidence. Own one complete deep optimization turn:
+      preserve the strongest correct implementation, choose one high-leverage
+      bottleneck, implement and test a concrete improvement, repair or restore
+      regressions, and submit only a correctness-supported measured candidate
+      through the repository-provided path. Do not restart broad discovery when
+      the current line still has a justified next step.
+  MODEL_0_counterfactual_lane:
+    label: MODEL_0 counterfactual search lane
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared-repo source,
+      and existing local evidence. Own one complete counterfactual optimization
+      turn: challenge the current implementation's limiting assumption, select
+      one materially different but bounded architecture, specialization, or
+      dispatch experiment, implement and test it, preserve or restore the
+      strongest correct state, and submit only a correctness-supported measured
+      candidate through the repository-provided path.
+
+edges:
+  - from: MODEL_1_deep_lane
+    to: MODEL_0_counterfactual_lane
+    condition: >
+      after adding the completed MODEL_1 invocation's foreground elapsed seconds,
+      cumulative MODEL_0 service seconds are less than or equal to cumulative MODEL_1
+      service seconds
+    note: Dispatch the lane that has received less cumulative foreground service; an exact tie hands off.
+  - from: MODEL_1_deep_lane
+    to: MODEL_1_deep_lane
+    condition: >
+      after adding the completed MODEL_1 invocation's foreground elapsed seconds,
+      cumulative MODEL_0 service seconds are greater than cumulative MODEL_1 service
+      seconds
+    note: Run another full MODEL_1 optimization turn while MODEL_1 remains the under-served lane.
+  - from: MODEL_0_counterfactual_lane
+    to: MODEL_1_deep_lane
+    condition: >
+      after adding the completed MODEL_0 invocation's foreground elapsed seconds,
+      cumulative MODEL_1 service seconds are less than or equal to cumulative MODEL_0
+      service seconds
+    note: Dispatch the lane that has received less cumulative foreground service; an exact tie hands off.
+  - from: MODEL_0_counterfactual_lane
+    to: MODEL_0_counterfactual_lane
+    condition: >
+      after adding the completed MODEL_0 invocation's foreground elapsed seconds,
+      cumulative MODEL_1 service seconds are greater than cumulative MODEL_0 service
+      seconds
+    note: Run another full MODEL_0 optimization turn while MODEL_0 remains the under-served lane.
+
+workflow_note: >
+  This is a resource-feedback fair queue, not a progress gate, ballot router,
+  fixed curriculum or cadence, proposal join, score ratchet, tabu memory,
+  workload-feedback controller, single-owner loop, or checkpoint tournament.
+  The shell measures only foreground wall-clock service delivered to each model
+  and always dispatches the currently under-served lane; ties hand off from the
+  lane that just ran. Faster turns can therefore receive consecutive visits
+  without fixing a model ratio, while both complementary actors remain active.
+  Every self-edge invokes a fresh full agent turn. Calls are serialized in the
+  resolved shared repo, runtime counters are fixed files below .runs/flow,
+  failures affect only bounded pacing, and benchmark quality, authoritative
+  scoring, workspace timeout, judge budget, and token accounting stay external.

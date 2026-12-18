@@ -1,0 +1,49 @@
+name: lite-g009-c003-successor-release-relay
+entry: MODEL_1_inherited_release_optimizer
+
+nodes:
+  MODEL_1_inherited_release_optimizer:
+    label: MODEL_1 inherited-state releaser and optimizer
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the shared repository and first validate the exact live state inherited
+      from MODEL_0. Before making a new implementation edit, use repository-provided
+      checks and promptly submit that inherited state when it is correct, locally
+      promising, and not already known to have been submitted. Then perform one
+      focused deep optimization turn, leave one coherent tested live solution for
+      MODEL_0, and do not defer the inherited-state release behind the new experiment.
+  MODEL_0_inherited_release_explorer:
+    label: MODEL_0 inherited-state releaser and discontinuity explorer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Inspect the shared repository and first validate the exact live state inherited
+      from MODEL_1. Before making a new implementation edit, use repository-provided
+      checks and promptly submit that inherited state when it is correct, locally
+      promising, and not already known to have been submitted. Then perform one
+      focused architectural or scheduling discontinuity turn, leave one coherent
+      tested live solution for MODEL_1, and do not defer the inherited-state release
+      behind the new experiment.
+
+edges:
+  - from: MODEL_1_inherited_release_optimizer
+    to: MODEL_0_inherited_release_explorer
+    condition: the single MODEL_1 process exits with any integer status and bounded status-aware pacing completes
+  - from: MODEL_0_inherited_release_explorer
+    to: MODEL_1_inherited_release_optimizer
+    condition: the single MODEL_0 process exits with any integer status and bounded status-aware pacing completes
+
+workflow_note: >
+  This branch-free cross-release relay makes each successor responsible for promptly
+  validating and releasing the predecessor's inherited live state before starting a
+  new edit. Release latency is therefore one node boundary rather than the uncertain
+  tail of the same long optimization turn. MODEL_1/max supplies deep convergence and
+  MODEL_0/high supplies cheaper discontinuities. The shell never decides candidate
+  quality, observes judge state, snapshots or restores source, parses model output,
+  or routes on commits, source metrics, time, tokens, tests, submissions, or scores.
+  Exactly one fresh agent process runs at a time; all exits take the declared next
+  edge after bounded pacing, while workspace timeout, judge budget, authoritative
+  scoring, token accounting, and early stop remain external.

@@ -1,0 +1,69 @@
+name: lite-g010-c005-crossed-coordinate-descent
+entry: MODEL_0_partition_proposer
+
+nodes:
+  MODEL_0_partition_proposer:
+    label: MODEL_0 partition-coordinate proposer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Inspect TASK.md and the live incumbent, then perform one concrete optimization
+      turn confined conceptually to the outer partition coordinate: workload
+      classification, dispatch, compile-time specialization boundaries, and the
+      interface between variants. Edit and test in the shared repository, but do not
+      commit or submit; leave one coherent live delta for the body responder.
+  MODEL_1_body_responder:
+    label: MODEL_1 body-coordinate responder and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the inherited live delta and independently verify it. Work primarily on
+      the complementary inner-kernel coordinate: memory movement, tiling, instruction
+      scheduling, resource use, and numerical correctness. Reconcile both coordinates
+      into one coherent incumbent, test, commit, and submit when justified.
+  MODEL_1_body_proposer:
+    label: MODEL_1 body-coordinate proposer
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Starting from the released incumbent, perform one fresh concrete optimization
+      turn on the inner-kernel coordinate without redesigning the outer dispatch.
+      Edit and test in the shared repository, but do not commit or submit; leave one
+      coherent live delta for the partition responder.
+  MODEL_0_partition_responder:
+    label: MODEL_0 partition-coordinate responder and release owner
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect and independently verify the inherited body delta. Adapt the outer
+      partition, dispatch, or specialization boundary only as needed to exploit it,
+      preserve strong regimes, and reconcile the whole solution. Test, commit, and
+      submit when justified.
+
+edges:
+  - from: MODEL_0_partition_proposer
+    to: MODEL_1_body_responder
+    condition: the single MODEL_0 process exits with any integer status and bounded status-aware pacing completes
+  - from: MODEL_1_body_responder
+    to: MODEL_1_body_proposer
+    condition: the single MODEL_1 responder process exits with any integer status and bounded status-aware pacing completes
+  - from: MODEL_1_body_proposer
+    to: MODEL_0_partition_responder
+    condition: the single MODEL_1 proposer process exits with any integer status and bounded status-aware pacing completes
+  - from: MODEL_0_partition_responder
+    to: MODEL_0_partition_proposer
+    condition: the single MODEL_0 responder process exits with any integer status and bounded status-aware pacing completes
+
+workflow_note: >
+  This is a serialized crossed coordinate-descent ring over one live incumbent. Each
+  model first proposes on its assigned code coordinate at high effort without release,
+  and the other model responds at max effort on the complementary coordinate while
+  owning integration and optional release. The second half reverses proposer and
+  responder families, preventing permanent model or release-owner bias. There is no
+  prose relay, candidate archive, branch, vote, score gate, fixed workload quota, or
+  controller-selected hypothesis. Fresh processes recover context from TASK.md, Git,
+  and the shared source. External timeout and judge budget stop the productive ring.

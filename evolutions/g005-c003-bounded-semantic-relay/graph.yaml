@@ -1,0 +1,54 @@
+name: lite-g005-c003-bounded-semantic-relay
+entry: MODEL_0_experiment_relay
+
+nodes:
+  MODEL_0_experiment_relay:
+    label: MODEL_0 counterfactual experimenter with bounded incoming relay
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared-repo source and
+      evidence, and the bounded relay from the preceding MODEL_1 visit when one
+      exists. Re-verify the relay against repository state, then perform one
+      coherent architecture-level or workload-specialization experiment under
+      solution/. Test with existing repository mechanisms and preserve or
+      restore the strongest correct incumbent. Do not submit; MODEL_1 owns release.
+      End with a concise handoff describing the incumbent, the exact experiment,
+      observed evidence, unresolved risk, and highest-value next action.
+  MODEL_1_integration_relay:
+    label: MODEL_1 integrator and release owner with bounded incoming relay
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared-repo source and
+      evidence, and the bounded relay from the immediately preceding MODEL_0 visit.
+      Re-verify the relay against repository state, integrate or repair the
+      concrete experiment, and continue one high-leverage optimization line.
+      Test proportionally, preserve or restore the strongest correct incumbent,
+      and submit only a measured correctness-supported candidate through the
+      repository-provided path. End with a concise handoff describing the
+      incumbent, measurements, failed ideas, unresolved risk, and next action.
+
+edges:
+  - from: MODEL_0_experiment_relay
+    to: MODEL_1_integration_relay
+    condition: after every MODEL_0 process exit, regardless of status
+    transport: atomically overwrite and deliver at most the final 8192 bytes of MODEL_0 stdout plus exit metadata
+    note: The edge always launches one fresh MODEL_1 invocation; relay text never selects a route.
+  - from: MODEL_1_integration_relay
+    to: MODEL_0_experiment_relay
+    condition: after every MODEL_1 process exit, regardless of status
+    transport: atomically overwrite and deliver at most the final 8192 bytes of MODEL_1 stdout plus exit metadata
+    note: The edge always launches one fresh MODEL_0 invocation; relay text never selects a route.
+
+workflow_note: >
+  Two fresh full actors alternate in the one shared repository. Unlike the
+  frozen parent's TASK-only handoff, each edge carries a bounded semantic relay
+  made from the predecessor's final stdout and exit status. Relay files are
+  overwritten rather than accumulated, are treated as untrusted advice, and do
+  not gate, score, route, resume, checkpoint, or schedule any node. MODEL_0/high
+  supplies counterfactual experiments without submitting; MODEL_1/max owns deep
+  integration and release. Execution is serialized with one tracked child and
+  bounded status-aware pacing until the external workspace controller stops it.

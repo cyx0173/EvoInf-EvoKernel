@@ -1,0 +1,83 @@
+name: lite-g007-c004-bounded-live-weave
+entry: live_fork
+
+nodes:
+  live_fork:
+    label: Bounded live-repository fork
+    kind: controller
+    instruction: >
+      Launch exactly one persistent MODEL_0 worker and one persistent MODEL_1 worker,
+      retain both worker process IDs, supervise them until the external workspace
+      stops the flow, and terminate both workers and their current children on a
+      signal. This controller runs no model and creates no additional workers.
+  MODEL_0_live_lane:
+    label: MODEL_0 live architecture lane
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Work directly in the shared live repository as a counterfactual
+      architecture optimizer. At the start of every fresh invocation, re-read
+      TASK.md, repository instructions, Git status, the current solution, and
+      ordinary local evidence because MODEL_1 may have advanced the same live
+      state. Pursue one concrete high-leverage architecture or workload-shape
+      experiment, edit only permitted solution files, and test proportionally.
+      Re-read a file immediately before replacing it, preserve concurrent
+      intentional changes, and never reset or revert repository state. Leave a
+      coherent tested delta for MODEL_1; do not commit or submit.
+  MODEL_1_live_lane:
+    label: MODEL_1 live convergence lane
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own convergence and release in the same shared live repository. At the
+      start of every fresh invocation, re-read TASK.md, repository instructions,
+      Git status, recent commits, the current solution, and ordinary local
+      evidence because MODEL_0 may have advanced the live state. Integrate or
+      repair promising concurrent deltas, continue the strongest measured
+      direction, test thoroughly, preserve correctness across workloads, and
+      commit or submit only a justified improvement through repository-provided
+      mechanisms. Re-read files before writes and never blindly erase concurrent
+      intentional changes.
+
+edges:
+  - from: live_fork
+    to: MODEL_0_live_lane
+    condition: fixed prompts are complete and neither worker has been launched
+    dispatch: simultaneous_persistent
+    note: Launch exactly one MODEL_0 worker; it serializes all MODEL_0 invocations.
+  - from: live_fork
+    to: MODEL_1_live_lane
+    condition: fixed prompts are complete and neither worker has been launched
+    dispatch: simultaneous_persistent
+    note: Launch exactly one MODEL_1 worker; it serializes all MODEL_1 invocations.
+  - from: MODEL_0_live_lane
+    to: MODEL_0_live_lane
+    condition: >
+      the current MODEL_0 invocation exits with any status and its bounded
+      status-dependent pause completes
+    note: Every traversal executes a fresh full MODEL_0/high actor invocation.
+  - from: MODEL_1_live_lane
+    to: MODEL_1_live_lane
+    condition: >
+      the current MODEL_1 invocation exits with any status and its bounded
+      status-dependent pause completes
+    note: Every traversal executes a fresh full MODEL_1/max actor invocation.
+
+workflow_note: >
+  This is a bounded dual-writer live weave. The controller forks exactly two
+  persistent workers once; each worker permits at most one child invocation and
+  starts its next invocation only after the prior child is reaped and a bounded
+  pause completes. MODEL_0/high and MODEL_1/max therefore reason and act concurrently
+  against one evolving shared repository without snapshots, candidate copies,
+  delayed mailboxes, joins, loser cancellation, ballots, score or evidence
+  routing, fixed epochs, service accounting, persistent model sessions, or
+  rollback transactions. MODEL_0 supplies lower-cost architectural discontinuities
+  and leaves release authority to MODEL_1, while MODEL_1 continuously integrates,
+  validates, and submits. Concurrent-write collision is the deliberate risk:
+  prompts require fresh-state inspection, re-reading before writes, and no blind
+  reset or revert. Runtime state uses fixed overwritten files, process growth is
+  capped at two agent children, failures only change a lane-local pause capped at
+  twenty seconds, and workspace timeout, judge budget, authoritative scoring,
+  and token accounting remain external.

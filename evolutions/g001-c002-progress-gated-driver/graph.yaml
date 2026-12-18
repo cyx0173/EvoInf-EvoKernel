@@ -1,0 +1,86 @@
+name: lite-g001-p002-progress-gated-driver
+entry: MODEL_1_driver
+
+nodes:
+  MODEL_1_driver:
+    label: MODEL_1 primary optimizer
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md and the current shared repo. Own one focused optimization
+      iteration: inspect existing evidence, choose one high-value hypothesis,
+      implement it in solution/, test proportionally, and submit only when the
+      evidence justifies using judge budget.
+  MODEL_1_gate:
+    label: MODEL_1 low-cost change gate
+    agent: MODEL_1
+    effort: low
+    mode: actor
+    instruction: >
+      Review the solution change left by MODEL_1_driver as a fresh, inexpensive
+      verification pass. Check correctness risks and available measurements,
+      make only necessary solution/ fixes, and test or submit a sound candidate.
+      Do not begin a broad new search.
+  MODEL_0_pivot:
+    label: MODEL_0 stagnation pivot
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Enter only after MODEL_1_driver made no solution change or failed three
+      consecutive times. Diagnose the stalled direction, select one materially
+      different optimization hypothesis, implement and test it in the shared
+      repo, and leave concise evidence for the next MODEL_1 driver pass.
+
+edges:
+  - from: MODEL_1_driver
+    to: MODEL_1_gate
+    condition: agent_exit == 0 and solution_digest_after != solution_digest_before
+    note: A productive driver pass receives a cheap fresh verification pass.
+  - from: MODEL_1_driver
+    to: MODEL_0_pivot
+    condition: agent_exit == 0 and solution_digest_after == solution_digest_before
+    note: A successful but unchanged pass requests cross-model exploration.
+  - from: MODEL_1_driver
+    to: MODEL_1_driver
+    condition: agent_exit != 0 and consecutive_failures < 3
+    note: Re-run the full node after bounded exponential backoff; this is not an empty loop.
+  - from: MODEL_1_driver
+    to: MODEL_0_pivot
+    condition: agent_exit != 0 and consecutive_failures >= 3
+    note: Three consecutive driver failures deterministically fall back to MODEL_0.
+  - from: MODEL_1_gate
+    to: MODEL_1_driver
+    condition: agent_exit == 0
+    note: Return verified shared state to the primary optimizer.
+  - from: MODEL_1_gate
+    to: MODEL_1_gate
+    condition: agent_exit != 0 and consecutive_failures < 3
+    note: Re-run the full gate node after bounded exponential backoff.
+  - from: MODEL_1_gate
+    to: MODEL_1_driver
+    condition: agent_exit != 0 and consecutive_failures >= 3
+    note: Abandon the cheap gate after three failures and resume the driver.
+  - from: MODEL_0_pivot
+    to: MODEL_1_driver
+    condition: agent_exit == 0
+    note: MODEL_1 evaluates and continues MODEL_0's pivot in the same repo.
+  - from: MODEL_0_pivot
+    to: MODEL_0_pivot
+    condition: agent_exit != 0 and consecutive_failures < 3
+    note: Re-run the full pivot node after bounded exponential backoff.
+  - from: MODEL_0_pivot
+    to: MODEL_1_driver
+    condition: agent_exit != 0 and consecutive_failures >= 3
+    note: Abandon the pivot after three failures and restore the primary path.
+
+workflow_note: >
+  A max-effort MODEL_1 session is the persistent optimization driver. The shell
+  hashes every regular file under solution/ immediately before and after that
+  session. A changed digest routes to a fresh low-effort MODEL_1 correctness and
+  submission gate; an unchanged digest routes to a high-effort MODEL_0 diversity
+  pivot. Exit codes and per-node consecutive-failure counters provide complete
+  deterministic failure routing. Each failed node is retried at most twice
+  before its third failure takes a fallback edge, with delays capped at twenty
+  seconds. All sessions are sequential and share one cell repo.

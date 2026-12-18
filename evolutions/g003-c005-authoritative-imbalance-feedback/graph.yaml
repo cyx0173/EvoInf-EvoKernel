@@ -1,0 +1,100 @@
+name: lite-g003-c005-authoritative-imbalance-feedback
+entry: MODEL_1_release
+
+nodes:
+  MODEL_1_release:
+    label: MODEL_1 authoritative release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md and the current shared-repo solution. Audit correctness and
+      workload coverage, repair or revert weak edits, perform one high-value
+      integration refinement, and use the repository-provided submission path
+      only for a correct candidate supported by local evidence. This node is the
+      sole submission owner. Never edit judge, benchmark, task, dataset, ledger,
+      workspace, reference, or harness files.
+  MODEL_0_novelty:
+    label: MODEL_0 evidence-gap novelty actor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      No new correctness-passed authoritative artifact was observable after the
+      preceding release turn. Inspect TASK.md, the shared solution, and ordinary
+      local evidence; challenge the current strategy and implement one materially
+      different, bounded experiment. Test it locally and preserve the strongest
+      correct state, but do not submit. Leave release decisions to MODEL_1_release.
+  MODEL_0_large_architect:
+    label: MODEL_0 authoritative large-regime architect
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      A newly observed correctness-passed authoritative row reports
+      large_geomean below sixty percent of small_geomean. Target the large-shape
+      architectural bottleneck with one concrete implementation experiment in
+      the shared solution. Test across representative shapes and preserve small
+      fast paths, but do not submit. Leave integration and judge use to
+      MODEL_1_release.
+  MODEL_1_balancer:
+    label: MODEL_1 balanced-frontier refiner
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      A newly observed correctness-passed authoritative row is not severely
+      large-limited: large_geomean is at least sixty percent of small_geomean.
+      Refine the current balanced frontier with one concrete cross-workload
+      optimization, test correctness and performance locally, and preserve the
+      best correct state. Do not submit; return the candidate to MODEL_1_release.
+
+edges:
+  - from: MODEL_1_release
+    to: MODEL_0_novelty
+    condition: >
+      No readable correctness-passed source=authoritative ledger row has an
+      artifact signature different from the last signature recorded by this
+      runner; unavailable, incomplete, or malformed read-only evidence is also
+      classified as no new evidence.
+    note: Spend a high-effort diversity turn when the release path produced no new authoritative feedback.
+  - from: MODEL_1_release
+    to: MODEL_0_large_architect
+    condition: >
+      A newly observed correctness-passed source=authoritative row has finite
+      positive small_geomean and large_geomean values, and
+      large_geomean < 0.60 * small_geomean.
+    note: Allocate maximum cross-model reasoning to the measured large-workload bottleneck.
+  - from: MODEL_1_release
+    to: MODEL_1_balancer
+    condition: >
+      A newly observed correctness-passed source=authoritative row has finite
+      positive small_geomean and large_geomean values, and
+      large_geomean >= 0.60 * small_geomean.
+    note: Use a cheaper same-model refinement once authoritative imbalance is no longer severe.
+  - from: MODEL_0_novelty
+    to: MODEL_1_release
+    condition: the single MODEL_0 invocation exits, with any exit status
+    note: The sole release owner audits the novelty experiment after bounded status-aware backoff.
+  - from: MODEL_0_large_architect
+    to: MODEL_1_release
+    condition: the single MODEL_0 invocation exits, with any exit status
+    note: Integrate and selectively submit the large-regime experiment.
+  - from: MODEL_1_balancer
+    to: MODEL_1_release
+    condition: the single MODEL_1 invocation exits, with any exit status
+    note: Audit and selectively submit the balanced-frontier refinement.
+
+workflow_note: >
+  This is an event-driven feedback controller, not a file-change gate, model
+  ballot, fixed curriculum, cadence counter, or multi-proposal join. MODEL_1/max
+  is the sole release and submission owner. After each release turn, the shell
+  only reads the nearest ancestor .judge/ledger.csv when available, selects the
+  newest correctness-passed authoritative artifact, and compares its reported
+  large and small geomeans. A new severely large-limited artifact routes to
+  MODEL_0/max architecture; a new less-imbalanced artifact routes to MODEL_1/high
+  balancing; no new readable artifact routes to MODEL_0/high novelty. The artifact
+  signature is stored only under .runs/flow, and judge state is never written.
+  Specialists always return to release. All agent calls are serialized, runtime
+  files are fixed and overwritten, failure delay is capped, and external
+  controllers retain timeout, judge-budget, and parent-comparison authority.

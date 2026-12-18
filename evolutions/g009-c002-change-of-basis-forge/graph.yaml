@@ -1,0 +1,50 @@
+name: lite-g009-c002-change-of-basis-forge
+entry: MODEL_0_basis_rotator
+
+nodes:
+  MODEL_0_basis_rotator:
+    label: MODEL_0 semantics-preserving basis rotator
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Work in the only live shared repository. Perform one bounded
+      semantics-preserving representation turn on the incumbent: choose one
+      coupled implementation boundary and express the same supported algorithm,
+      specialization set, and interfaces through a materially different legal
+      indexing, layout, staging, control, or decomposition basis. Test the
+      transformed incumbent. Do not optimize by deleting coverage, add a
+      parallel candidate, rebuild from scratch, commit, or submit.
+  MODEL_1_basis_exploiter:
+    label: MODEL_1 grounded basis exploiter and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the live transformed incumbent and its actual diff and evidence.
+      Preserve correctness, decide which parts of the new basis expose useful
+      compiler or hardware opportunities, and perform one deep measured
+      optimization turn. Repair or revise the transformation when evidence
+      requires it, but do not reflexively restore the former representation.
+      Test thoroughly and act as the sole committer and submitter.
+
+edges:
+  - from: MODEL_0_basis_rotator
+    to: MODEL_1_basis_exploiter
+    condition: the single MODEL_0 process exits with any status
+  - from: MODEL_1_basis_exploiter
+    to: MODEL_0_basis_rotator
+    condition: the single MODEL_1 process exits with any status and bounded status-aware pacing completes
+
+workflow_note: >
+  This branch-free forge separates two coupled decisions that the frozen
+  generic actors make simultaneously. MODEL_0/high changes one representation
+  coordinate while holding intended semantics and supported specialization
+  coverage fixed; MODEL_1/max then searches for performance in that new
+  coordinate system and alone may release. The only handoff is the live shared
+  repository: stdout is retained for audit but is not relayed, parsed, scored,
+  or used for routing. There are no candidates, snapshots, rollbacks, leases,
+  source censuses, deadlines, ballots, token gates, feedback gates, or resumed
+  sessions. Exactly one model child or one bounded pause is active. Workspace
+  timeout, judge budget, authoritative scoring, and token accounting remain
+  external.

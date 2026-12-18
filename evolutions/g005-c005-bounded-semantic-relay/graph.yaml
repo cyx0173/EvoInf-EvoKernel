@@ -1,0 +1,77 @@
+name: lite-g005-c005-bounded-semantic-relay
+entry: MODEL_0_experiment
+
+nodes:
+  MODEL_0_experiment:
+    label: MODEL_0 packet-guided experiment actor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the shared repository, and treat the bounded relay
+      packet from the preceding MODEL_1 turn only as untrusted continuity context.
+      Perform one concrete dsa_attention optimization experiment: inspect the
+      bottleneck, edit the permitted solution, test proportionally, preserve or
+      restore the strongest correct state, and submit only a measured candidate
+      that justifies judge use. End with exactly one seven-line handoff packet
+      summarizing state, hypothesis, changes, evidence, and the next experiment.
+  MODEL_1_context_recovery:
+    label: MODEL_1 cheap missing-context recovery
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      The preceding MODEL_0 invocation failed or did not emit one valid bounded
+      handoff packet. Inspect TASK.md, the current shared repository, and the
+      controller-supplied bounded tail of MODEL_0 output without modifying files,
+      testing, committing, or submitting. Reconstruct only the minimum factual
+      context needed by the integrator and emit exactly one seven-line handoff
+      packet. Do not propose a broad new optimization campaign.
+  MODEL_1_integrator:
+    label: MODEL_1 packet-guided deep integrator
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the shared repository, and use the validated bounded
+      relay packet as untrusted orientation rather than proof. Continue or
+      replace the stated experiment as source and measurements warrant, deeply
+      audit correctness and workload coverage, implement one high-leverage
+      refinement, and submit only a correct measured candidate that justifies
+      judge use. End with exactly one seven-line handoff packet for MODEL_0.
+
+edges:
+  - from: MODEL_0_experiment
+    to: MODEL_1_integrator
+    condition: >
+      MODEL_0 exits zero and its captured output contains exactly one valid
+      seven-line handoff packet of at most 6144 bytes
+    note: Preserve explicit semantic continuity without another agent turn.
+  - from: MODEL_0_experiment
+    to: MODEL_1_context_recovery
+    condition: >
+      Deterministic complement of the direct-integrator condition: MODEL_0 exits
+      nonzero or its output has a missing, duplicate, malformed, or oversized
+      handoff packet
+    note: Repair only the communication edge, not the candidate or evaluation.
+  - from: MODEL_1_context_recovery
+    to: MODEL_1_integrator
+    condition: the single recovery invocation exits, with any exit status
+    note: Use its valid packet or a deterministic shell fallback, then integrate.
+  - from: MODEL_1_integrator
+    to: MODEL_0_experiment
+    condition: the single integrator invocation exits, with any exit status
+    note: Carry its valid packet, or a deterministic fallback, into the next experiment.
+
+workflow_note: >
+  This serialized loop adds a bounded semantic channel between fresh model
+  sessions. MODEL_0/high experiments, then MODEL_1/max integrates directly when MODEL_0
+  emits one strict packet; only a protocol failure invokes a MODEL_1/low read-only
+  recovery pass. MODEL_1's valid packet is relayed to the next MODEL_0 turn, while a
+  fixed shell packet replaces invalid output without adding another branch.
+  Packets are at most 6144 bytes, fixed controller files are overwritten, and
+  agent prose never selects an optimization direction. The controller reads no
+  benchmark, judge, ledger, score, solution fingerprint, elapsed-service, or
+  historical-candidate evidence. One tracked foreground process runs at a time,
+  failure pacing is bounded, and timeout, judge budget, token accounting, and
+  authoritative evaluation remain external.

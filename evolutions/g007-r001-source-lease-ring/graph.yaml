@@ -1,0 +1,95 @@
+name: lite-g007-r001-source-lease-ring
+entry: lease_open
+
+nodes:
+  lease_open:
+    label: Open incumbent write-lease epoch
+    kind: controller
+    instruction: >
+      Without invoking a model, capture a deterministic path/content/mode
+      manifest of solution/ and render the fixed MODEL_1 owner prompt. This node
+      reads no benchmark, judge, ledger, session, or model-output evidence and
+      always opens exactly one serialized owner turn.
+  MODEL_1_incumbent_owner:
+    label: MODEL_1 incumbent owner and sole releaser
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      ordinary local evidence. Reconcile any unleased module or experiment left
+      by MODEL_0, preserve the strongest correct incumbent, and perform one deep
+      evidence-driven optimization turn. Test proportionally. This is the only
+      node allowed to commit or submit, and it may do so only through existing
+      repository mechanisms for a correctness-supported measured candidate.
+  lease_publish:
+    label: Publish exact MODEL_1 path lease
+    kind: controller
+    instruction: >
+      Capture the post-MODEL_1 solution manifest, compute the exact sorted set of
+      regular solution files whose content, mode, presence, or absence changed
+      during the MODEL_1 turn, and publish that set as the next MODEL_0 turn's
+      read-only lease. Save one overwritten recovery archive and render the
+      fixed MODEL_0 prompt. No score, prose, duration, token use, or process status
+      selects an edge.
+  MODEL_0_unleased_builder:
+    label: MODEL_0 negative-space module builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the live shared solution, ordinary
+      local evidence, and the exact current write lease. Treat every leased path
+      as read-only. Explore one materially different architecture,
+      specialization, scheduling, data-movement, or dispatch mechanism only in
+      unleased solution files or new narrowly scoped solution modules. If every
+      existing implementation file is leased, build an isolated new helper or
+      prototype module for the next owner to inspect. Test through existing
+      repository mechanisms, but do not commit or submit.
+  lease_settle:
+    label: Enforce lease and retain negative-space work
+    kind: controller
+    instruction: >
+      After the MODEL_0 process exits with any status, compare manifests, count
+      leased-path violations, and restore every leased path byte-for-byte to its
+      post-MODEL_1 state while retaining all unleased edits and additions. Record
+      one overwritten transition receipt, apply bounded status-aware pacing,
+      and open the next epoch. The violation count is audit evidence only and
+      never changes the successor.
+
+edges:
+  - from: lease_open
+    to: MODEL_1_incumbent_owner
+    condition: the pre-owner solution manifest and fixed MODEL_1 prompt were atomically written
+    note: Start exactly one max-effort live-repository owner turn.
+  - from: MODEL_1_incumbent_owner
+    to: lease_publish
+    condition: the single MODEL_1 process exits with any status
+    note: Derive the lease from repository state, never from MODEL_1 prose or quality claims.
+  - from: lease_publish
+    to: MODEL_0_unleased_builder
+    condition: the sorted lease, recovery archive, and fixed MODEL_0 prompt were atomically published
+    note: Start exactly one high-effort negative-space construction turn.
+  - from: MODEL_0_unleased_builder
+    to: lease_settle
+    condition: the single MODEL_0 process exits with any status
+    note: Settle the lease after every actor outcome; there is no accept/reject route.
+  - from: lease_settle
+    to: lease_open
+    condition: all leased paths are restored, the receipt is written, and bounded pacing completes
+    note: The next MODEL_1 owner receives retained unleased work in the one shared repo.
+
+workflow_note: >
+  This branch-free source-lease ring changes the collaboration boundary rather
+  than routing or scheduling effort. MODEL_1/max owns incumbent files it changes
+  during its turn and is the sole release owner. The following MODEL_0/high turn
+  can read those files but can write only in the remaining source negative
+  space or in new modular experiments. Shell settlement restores leased paths
+  unconditionally and preserves unleased work, so speculative diversity cannot
+  overwrite the just-established incumbent and MODEL_1 sees concrete modules on
+  the next epoch. The lease is path-level isolation inside the only live shared
+  repo, not a candidate fork, score gate, vote, race, relay, token governor,
+  session resume, or rollback decision. Calls are fresh and serialized, exactly
+  one child is tracked, all runtime files are overwritten, failure backoff is
+  capped, and external controllers retain timeout, judge, scoring, and token
+  authority.

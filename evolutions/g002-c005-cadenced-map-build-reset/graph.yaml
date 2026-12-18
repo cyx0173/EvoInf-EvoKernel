@@ -1,0 +1,87 @@
+name: lite-g002-p005-cadenced-map-build-reset
+entry: MODEL_1_map
+
+nodes:
+  MODEL_1_map:
+    label: MODEL_1 low-cost implementation mapper
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the current shared cell repository without
+      modifying it. Identify the single highest-leverage concrete implementation
+      step from current source and local evidence. Produce a compact map covering
+      bottleneck, proposed change, discriminating check, and rollback risk. Do
+      not read prior workflow-map outputs, edit files, test, or submit.
+  MODEL_0_map:
+    label: MODEL_0 low-cost architecture mapper
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the current shared cell repository without
+      modifying it. Independently map one architecture-level or workload-shape
+      opportunity that the current implementation may be missing. Produce a
+      compact map covering bottleneck, proposed change, discriminating check,
+      and rollback risk. Do not read prior workflow-map outputs, edit files,
+      test, or submit.
+  MODEL_1_build:
+    label: MODEL_1 max-effort map executor
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the shared repository, and critically evaluate the
+      current low-cost map supplied by the controller. Execute the strongest
+      justified experiment: implement in solution/, test with existing local
+      commands, preserve or restore the best correct state, and submit only a
+      meaningful supported candidate. The map is advice, not authority.
+  MODEL_0_reset:
+    label: MODEL_0 scheduled deep architecture reset
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      This node runs after exactly four completed MODEL_1 build invocations,
+      independent of file changes or model claims. Re-read TASK.md and the full
+      shared state, challenge the accumulated strategy, and perform one deep
+      architecture-level optimization or integration pass in solution/. Test
+      with existing local commands, retain the best correct state, and submit
+      only when justified.
+
+edges:
+  - from: MODEL_1_map
+    to: MODEL_1_build
+    condition: the single MODEL_1_map invocation exits, successfully or unsuccessfully
+    note: hand the captured map, or an explicit unavailable sentinel, to the builder
+  - from: MODEL_0_map
+    to: MODEL_1_build
+    condition: the single MODEL_0_map invocation exits, successfully or unsuccessfully
+    note: hand the captured map, or an explicit unavailable sentinel, to the builder
+  - from: MODEL_1_build
+    to: MODEL_0_map
+    condition: the incremented builder_completions counter modulo 4 is 1 or 3
+    note: alternate the next cheap mapper to MODEL_0
+  - from: MODEL_1_build
+    to: MODEL_1_map
+    condition: the incremented builder_completions counter modulo 4 is 2
+    note: alternate the next cheap mapper back to MODEL_1
+  - from: MODEL_1_build
+    to: MODEL_0_reset
+    condition: the incremented builder_completions counter modulo 4 is 0
+    note: pay for a deep cross-model reset on a fixed cadence, not a subjective stall
+  - from: MODEL_0_reset
+    to: MODEL_1_map
+    condition: the single MODEL_0_reset invocation exits, successfully or unsuccessfully
+    note: begin the next four-build epoch with a fresh implementation map
+
+workflow_note: >
+  One foreground process runs at a time in the shared cell repository. A
+  low-effort mapper and a max-effort MODEL_1 builder alternate; the mapper itself
+  alternates MODEL_1, MODEL_0, MODEL_1, MODEL_0 across each four-build epoch. After the
+  fourth completed build, MODEL_0/max performs one scheduled architectural reset,
+  then the cadence restarts. Mapper output is captured in one fixed file and
+  passed only to the following builder. Edges depend solely on process
+  completion and an integer completion counter. There is no solution fingerprint
+  gate, model ballot, or stall-triggered rescue. CLI failures follow the same
+  declared edge after bounded backoff; timeout and judge budget remain external.

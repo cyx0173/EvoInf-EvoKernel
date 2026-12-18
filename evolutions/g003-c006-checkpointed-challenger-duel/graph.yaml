@@ -1,0 +1,84 @@
+name: lite-g003-c006-checkpointed-challenger-duel
+entry: MODEL_0_architecture_challenger
+
+nodes:
+  MODEL_0_architecture_challenger:
+    label: MODEL_0 checkpointed architecture challenger
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the shared cell repository. Starting from the
+      incumbent solution snapshot prepared by the controller, implement one
+      bounded architecture-level or workload-specialization challenger under
+      solution/. Do not commit or submit. Use existing repository checks and
+      finish with a complete fast benchmark when the challenger is credible.
+      Preserve correctness, but do not merely continue the incumbent's most
+      recent narrow tuning direction.
+  MODEL_1_surgical_challenger:
+    label: MODEL_1 checkpointed surgical challenger
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      The controller restored the exact same incumbent solution from which the
+      MODEL_0 challenger started. Independently implement one bounded, evidence-led
+      low-level optimization or dispatch refinement under solution/. Do not
+      inspect the other candidate archive, commit, or submit. Use existing
+      repository checks and finish with a complete fast benchmark when credible.
+      Prefer a surgical hypothesis with a clear rollback boundary.
+  MODEL_1_winner_release:
+    label: MODEL_1 max-effort winner auditor and sole submitter
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The shell restored the challenger with the higher valid complete fast
+      geomean, using a fixed tie rule, and recorded both candidate scores. Audit
+      the restored winner across correctness boundaries and workload regimes,
+      repair or revert weak edits, make at most one high-value integration
+      refinement, and use only repository-provided tests and submission paths.
+      This is the sole node allowed to commit and submit. Leave the strongest
+      correct solution as the next duel's incumbent.
+
+edges:
+  - from: MODEL_0_architecture_challenger
+    to: MODEL_1_surgical_challenger
+    condition: >
+      the single MODEL_0 invocation exits with any status; the shell archives its
+      solution and restores the pre-duel incumbent before starting MODEL_1
+    note: Evaluate a contrasting real implementation from the same solution state.
+  - from: MODEL_1_surgical_challenger
+    to: MODEL_1_winner_release
+    condition: >
+      at least one challenger exited zero and appended a mode=fast benchmark row
+      with workloads_total>0, workloads_passed=workloads_total, and a finite
+      positive geomean_speedup
+    note: >
+      Promote the higher valid score; a score tie deterministically favors the
+      MODEL_0 architecture challenger, and a sole valid candidate wins by default.
+  - from: MODEL_1_surgical_challenger
+    to: MODEL_0_architecture_challenger
+    condition: >
+      neither challenger both exited zero and appended a complete positive fast
+      benchmark row during its own invocation
+    note: Restore the incumbent and begin a fresh real-work duel without a release call.
+  - from: MODEL_1_winner_release
+    to: MODEL_0_architecture_challenger
+    condition: the single release invocation exits with any status
+    note: >
+      Keep its resulting solution after a zero exit; after a nonzero exit restore
+      the promoted pre-release snapshot, then begin a new duel.
+
+workflow_note: >
+  Each duel snapshots the current solution, lets MODEL_0/high build an architectural
+  challenger, archives it, restores the incumbent, and lets MODEL_1/high build a
+  surgical challenger from the same source state. The shell considers only
+  benchmark rows appended within each actor's visit and uses complete fast
+  geomean as a local advisory tournament score. At least one valid certificate
+  promotes exactly one archived candidate to a MODEL_1/max audit and sole release
+  turn; no certificate restores the incumbent and starts a new duel. This is
+  checkpointed alternative-state search, not a handoff chain, file-change or
+  stall gate, agent ballot, plan join, fixed curriculum, tabu memory, local-best
+  ratchet, or authoritative-feedback router. Snapshot files are fixed, all calls
+  are serialized, failure pacing is bounded, and authority remains external.

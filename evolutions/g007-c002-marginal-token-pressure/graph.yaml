@@ -1,0 +1,121 @@
+name: lite-g007-c002-marginal-token-pressure
+entry: MODEL_0_max_architect
+
+nodes:
+  MODEL_0_max_architect:
+    label: MODEL_0 maximum-effort architecture owner
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      existing local evidence. Take one coherent architecture-level or
+      workload-specialization turn. Implement and test a materially justified
+      dsa_attention improvement while preserving or restoring the strongest
+      correct state. Do not submit; leave integration and judge use to MODEL_1.
+  MODEL_0_high_architect:
+    label: MODEL_0 pressure-limited architecture owner
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding MODEL_1 turn failed, lacked auditable usage telemetry, or
+      consumed more than the six-million-token marginal envelope. Inspect the
+      actual shared state and perform one focused architecture experiment or
+      repair at high effort. Test it, preserve or restore the strongest correct
+      state, and do not submit. Leave release authority to MODEL_1.
+  MODEL_1_max_integrator:
+    label: MODEL_1 maximum-effort integration and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The preceding MODEL_0 turn completed successfully within the six-million-token
+      marginal envelope. Independently audit the shared candidate, integrate or
+      replace it as evidence requires, run repository-provided correctness and
+      performance checks, and make one high-leverage refinement. Commit or
+      submit only a correct candidate whose local evidence justifies scarce
+      judge use. This node is a release owner.
+  MODEL_1_high_integrator:
+    label: MODEL_1 pressure-limited integration and release owner
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding MODEL_0 turn failed, lacked auditable usage telemetry, or
+      exceeded the six-million-token marginal envelope. Inspect the actual
+      shared candidate without assuming it is good or broken. Perform one
+      focused integration, repair, or alternative experiment, test it, and
+      commit or submit only when correctness and local evidence justify judge
+      use. This node is a release owner.
+
+edges:
+  - from: MODEL_0_max_architect
+    to: MODEL_1_max_integrator
+    condition: >
+      MODEL_0 exits zero, both pre-turn and post-turn usage totals are parseable,
+      the post-turn total is larger, and the measured positive turn delta is at
+      most 6000000 real session tokens
+    note: A bounded successful architecture turn earns maximum complementary integration.
+  - from: MODEL_0_max_architect
+    to: MODEL_1_high_integrator
+    condition: >
+      deterministic complement: MODEL_0 exits nonzero, usage telemetry is invalid
+      or does not increase, or the measured turn delta is greater than 6000000
+    note: Apply token pressure without skipping the cross-model handoff.
+  - from: MODEL_0_high_architect
+    to: MODEL_1_max_integrator
+    condition: >
+      MODEL_0 exits zero, both pre-turn and post-turn usage totals are parseable,
+      the post-turn total is larger, and the measured positive turn delta is at
+      most 6000000 real session tokens
+    note: Restore maximum integration as soon as a bounded successful MODEL_0 turn is observed.
+  - from: MODEL_0_high_architect
+    to: MODEL_1_high_integrator
+    condition: >
+      deterministic complement: MODEL_0 exits nonzero, usage telemetry is invalid
+      or does not increase, or the measured turn delta is greater than 6000000
+    note: Keep the next complementary turn inside the pressure-limited lane.
+  - from: MODEL_1_max_integrator
+    to: MODEL_0_max_architect
+    condition: >
+      MODEL_1 exits zero, both pre-turn and post-turn usage totals are parseable,
+      the post-turn total is larger, and the measured positive turn delta is at
+      most 6000000 real session tokens
+    note: A bounded successful integration turn earns maximum cross-model exploration.
+  - from: MODEL_1_max_integrator
+    to: MODEL_0_high_architect
+    condition: >
+      deterministic complement: MODEL_1 exits nonzero, usage telemetry is invalid
+      or does not increase, or the measured turn delta is greater than 6000000
+    note: Reduce the next turn's reasoning pressure while retaining architectural diversity.
+  - from: MODEL_1_high_integrator
+    to: MODEL_0_max_architect
+    condition: >
+      MODEL_1 exits zero, both pre-turn and post-turn usage totals are parseable,
+      the post-turn total is larger, and the measured positive turn delta is at
+      most 6000000 real session tokens
+    note: Restore maximum exploration after a bounded successful MODEL_1 turn.
+  - from: MODEL_1_high_integrator
+    to: MODEL_0_high_architect
+    condition: >
+      deterministic complement: MODEL_1 exits nonzero, usage telemetry is invalid
+      or does not increase, or the measured turn delta is greater than 6000000
+    note: Retain the high-effort envelope for the next complementary turn.
+
+workflow_note: >
+  One foreground agent runs at a time in the resolved shared cell repository,
+  and every edge alternates model families: MODEL_0 performs architecture work
+  without submitting, then MODEL_1 integrates and owns release, then MODEL_0 runs
+  again. The new controller signal is the immediately completed invocation's
+  real session-token delta. It reproduces the experiment's accounting semantics:
+  MODEL_0 assistant-message usage is deduplicated by message ID at its maximum,
+  while MODEL_1 token_count totals are accumulated across resets. A successful
+  invocation costing at most 6000000 tokens grants max effort to the other
+  model; every exact complementary outcome grants high effort. The runner never
+  reads model prose, source changes, benchmark scores, judge artifacts, elapsed
+  duration, historical frontiers, or a cadence counter to choose an edge. Usage
+  controls only the next effort level and cannot decide superiority or stop the
+  experiment. Runtime paths are fixed, execution is serialized, failure pacing
+  is bounded, and timeout, judge budget, authoritative scoring, and evolutionary
+  early stop remain external.

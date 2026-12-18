@@ -1,0 +1,84 @@
+name: lite-g002-c003-roadmap-epoch
+entry: MODEL_0_map
+
+nodes:
+  MODEL_0_map:
+    label: MODEL_0 strategy cartographer
+    agent: MODEL_0
+    effort: high
+    mode: advisor
+    instruction: >
+      Read TASK.md, the current shared-repo solution, and existing local evidence
+      without modifying any file. Produce a compact three-direction optimization
+      roadmap ordered by expected authoritative all_geomean impact. For each
+      direction, identify the target workload weakness, the implementation idea,
+      a cheap falsification check, and the main correctness risk. End with a short
+      preservation rule describing what current behavior must not regress.
+  MODEL_1_pass:
+    label: MODEL_1 numbered roadmap executor
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, the current shared repo, the persisted MODEL_0 roadmap, and the
+      shell-provided pass index. Perform exactly one focused implementation pass.
+      Pass 1 establishes or improves the leading direction, pass 2 attacks the
+      weakest remaining workload or the second direction, and pass 3 compares
+      the accumulated evidence and converges on the best direction. Edit and test
+      only through the shared cell repo, preserve the strongest correct state,
+      and use a submission only when the numbered-pass prompt permits it.
+  MODEL_0_audit:
+    label: MODEL_0 low-cost epoch auditor
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      After exactly three MODEL_1 passes, inspect TASK.md, the roadmap, the shared
+      solution, and local evidence without modifying files or submitting. Produce
+      a concise closing memo naming the most likely correctness hole, the weakest
+      workload family, one change worth keeping, and one final action for the
+      closer. Treat local measurements as directional rather than authoritative.
+  MODEL_1_closer:
+    label: MODEL_1 max-effort epoch closer
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the shared repo, the epoch roadmap, and the MODEL_0 audit. Deeply
+      verify correctness across workload shapes, repair or revert regressions,
+      apply the single highest-value final refinement, and submit a correct
+      candidate when repository-provided evidence justifies judge use. Leave the
+      strongest correct solution for the next roadmap epoch.
+
+edges:
+  - from: MODEL_0_map
+    to: MODEL_1_pass
+    condition: the single map invocation exits, successfully or unsuccessfully
+    note: initialize shell-owned pass_index to 1 and begin the fixed execution quota
+  - from: MODEL_1_pass
+    to: MODEL_1_pass
+    condition: the completed invocation used pass_index 1 or 2
+    note: increment pass_index and execute the next full roadmap pass
+  - from: MODEL_1_pass
+    to: MODEL_0_audit
+    condition: the completed invocation used pass_index 3
+    note: the fixed three-pass quota is complete, regardless of process exit status
+  - from: MODEL_0_audit
+    to: MODEL_1_closer
+    condition: the single audit invocation exits, successfully or unsuccessfully
+    note: hand any captured audit output to the max-effort closer
+  - from: MODEL_1_closer
+    to: MODEL_0_map
+    condition: the single closer invocation exits, successfully or unsuccessfully
+    note: start a fresh epoch with a newly computed roadmap
+
+workflow_note: >
+  The workflow uses fixed-quota roadmap epochs rather than solution fingerprints,
+  stall detection, or a model-selected routing ballot. MODEL_0/high creates one
+  reusable read-only three-direction map. MODEL_1/high then receives exactly three
+  numbered actor turns, so the map cost is amortized and unedited analytical work
+  cannot be mislabeled as failure. MODEL_0/low audits the accumulated epoch once,
+  and MODEL_1/max closes, verifies, and submits before a fresh map is made. The
+  pass-index branch is a deterministic shell integer. All processes are serialized
+  in one shared cell repo; failures still advance the quota after bounded backoff,
+  while timeout and judge budget remain external.

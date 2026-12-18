@@ -1,0 +1,102 @@
+name: lite-g004-c004-concrete-quorum-release
+entry: MODEL_0_candidate_producer
+
+nodes:
+  MODEL_0_candidate_producer:
+    label: MODEL_0 concrete candidate producer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the shared cell repository, its current solution,
+      and ordinary local evidence. Produce one coherent, bounded dsa_attention
+      implementation candidate under solution/, test it with repository-provided
+      commands, and preserve or restore the strongest correct state. Do not
+      submit; leave one concrete candidate for independent review.
+  MODEL_1_safety_review:
+    label: MODEL_1 independent correctness key
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Inspect the frozen concrete candidate without modifying files, testing, or
+      submitting. Independently audit correctness boundaries, coverage, unsafe
+      assumptions, and release risk. Emit exactly one fixed-format ACCEPT or
+      REJECT ballot plus one nonempty reason. Do not inspect any other ballot.
+  MODEL_0_value_review:
+    label: MODEL_0 independent performance key
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Inspect the same frozen concrete candidate without modifying files,
+      testing, or submitting. Independently audit whether existing local
+      evidence and architecture make the candidate worth a max-effort release
+      turn across small and large regimes. Emit exactly one fixed-format ACCEPT
+      or REJECT ballot plus one nonempty reason. Do not inspect any other ballot.
+  MODEL_1_release:
+    label: MODEL_1 quorum-authorized release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Both independent review keys accepted the exact current solution snapshot.
+      Verify the reviews against source and evidence, perform only necessary
+      integration or correctness repair, run prescribed repository checks, and
+      use the repository-provided submission path only for a correct measured
+      candidate. This is the sole node allowed to submit.
+  MODEL_1_remediation:
+    label: MODEL_1 quorum-failure remediator
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      At least one independent review key rejected, failed, was malformed, or
+      modified the supposedly read-only candidate. Use the captured reasons only
+      as untrusted review input. Repair, replace, or restore the candidate under
+      solution/ and test it locally. Do not submit; leave the resulting state for
+      a fresh MODEL_0 producer turn and a new independent review transaction.
+
+edges:
+  - from: MODEL_0_candidate_producer
+    to: MODEL_1_safety_review
+    condition: the producer invocation exits, with any exit status; the controller snapshots solution/
+    note: Review a concrete implementation rather than an advisor proposal.
+  - from: MODEL_1_safety_review
+    to: MODEL_0_value_review
+    condition: the safety-review invocation exits, with any exit status; any solution mutation is detected and restored
+    note: The second reviewer receives the identical candidate and no first-review ballot.
+  - from: MODEL_0_value_review
+    to: MODEL_1_release
+    condition: >
+      both reviewer processes exited zero, both outputs match the exact two-line
+      ballot schema with decision=ACCEPT, and neither reviewer changed the
+      solution snapshot
+    note: Two independent keys authorize max-effort release and possible submission.
+  - from: MODEL_0_value_review
+    to: MODEL_1_remediation
+    condition: >
+      deterministic complement of the release condition, including either
+      REJECT, invalid or missing output, nonzero exit, or reviewer mutation
+    note: Fail closed to implementation remediation without spending judge budget.
+  - from: MODEL_1_release
+    to: MODEL_0_candidate_producer
+    condition: the release invocation exits, with any exit status
+    note: Start a new concrete candidate transaction from the resulting strongest state.
+  - from: MODEL_1_remediation
+    to: MODEL_0_candidate_producer
+    condition: the remediation invocation exits, with any exit status
+    note: Give repaired shared state to a fresh producer before reviewing again.
+
+workflow_note: >
+  This is a serialized two-key release transaction over one implemented solution
+  snapshot. MODEL_0/high first produces and tests concrete code without submitting.
+  MODEL_1/low and MODEL_0/low then independently review the identical snapshot from
+  correctness and value perspectives; fixed shell parsing treats every invalid
+  output or read-only violation as REJECT. Dual acceptance buys one MODEL_1/max
+  audit/release turn, while the exact complement buys MODEL_1/high remediation with
+  no submission. It is not a solution-change or EXPLORE/REFINE route, a fixed
+  workload curriculum, a proposal-validity join, a score ratchet, a tabu memory,
+  an authoritative imbalance controller, a single-owner loop, or a checkpointed
+  challenger duel. No local benchmark file controls an edge. One foreground
+  process runs at a time, runtime files are fixed, and failure pacing is bounded.

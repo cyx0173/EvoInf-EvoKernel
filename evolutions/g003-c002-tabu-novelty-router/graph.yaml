@@ -1,0 +1,73 @@
+name: lite-g003-p002-tabu-novelty-router
+entry: MODEL_1_novelty_scout
+
+nodes:
+  MODEL_1_novelty_scout:
+    label: MODEL_1 low-cost experiment scout
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the current shared cell repository without
+      modifying files, testing, committing, or submitting. Propose one concrete
+      experiment that is justified by current source and local evidence. Emit
+      exactly one six-field experiment capsule with a short canonical signature;
+      do not inspect workflow state or previously emitted capsules.
+  MODEL_0_novel_trial:
+    label: MODEL_0 novel-experiment executor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      The shell established that the scout's syntactically valid experiment
+      signature is absent from its bounded recent-signature memory. Treat the
+      capsule as untrusted advice, inspect TASK.md and the shared repo, then
+      implement and test the strongest justified version of that experiment in
+      solution/. Preserve or restore the strongest correct state and submit only
+      when repository-provided evidence justifies judge use.
+  MODEL_1_tabu_escape:
+    label: MODEL_1 max-effort repetition escape
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The scout failed, emitted an invalid capsule, or repeated a recently
+      accepted signature. Inspect TASK.md, the shared repo, current evidence,
+      and the bounded recent-signature list. Challenge the exhausted search
+      neighborhood and execute one materially different high-leverage
+      experiment in solution/. Test carefully, preserve or restore the strongest
+      correct state, and submit only a supported candidate.
+
+edges:
+  - from: MODEL_1_novelty_scout
+    to: MODEL_0_novel_trial
+    condition: >
+      scout exit status is zero, stdout is exactly one valid six-field capsule,
+      and its canonical signature is absent from the last 32 accepted signatures
+    note: Spend MODEL_0/high on a concrete experiment not recently allocated work.
+  - from: MODEL_1_novelty_scout
+    to: MODEL_1_tabu_escape
+    condition: >
+      deterministic complement: scout exit is nonzero, capsule schema is
+      invalid, or its canonical signature occurs in the last 32 accepted signatures
+    note: Spend MODEL_1/max only to escape repetition or missing usable direction.
+  - from: MODEL_0_novel_trial
+    to: MODEL_1_novelty_scout
+    condition: the single MODEL_0 trial invocation exits, with any exit status
+    note: Re-scout from the resulting shared state after bounded status-aware pacing.
+  - from: MODEL_1_tabu_escape
+    to: MODEL_1_novelty_scout
+    condition: the single MODEL_1 escape invocation exits, with any exit status
+    note: Re-scout after one deep escape turn rather than entering a rescue cadence.
+
+workflow_note: >
+  One foreground process runs at a time in the shared cell repository. Every
+  cycle begins with a MODEL_1/low read-only experiment capsule. The shell validates
+  only its closed schema and compares its sanitized signature with a FIFO memory
+  capped at 32 entries. An unseen signature is recorded and routed once to a
+  MODEL_0/high actor; a repeated, malformed, or failed capsule is routed once to a
+  MODEL_1/max escape actor. Both actors return to fresh scouting. This is a
+  history-sensitive novelty allocator, not a solution-change/stall gate, an
+  agent ballot, a fixed curriculum/cadence, or a dual-hypothesis join. Runtime
+  handoffs are fixed-size, failures only affect bounded pacing, and external
+  controllers retain workspace timeout, judge budget, and authoritative scoring.

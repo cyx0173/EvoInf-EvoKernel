@@ -1,0 +1,87 @@
+name: lite-g002-c006-dual-hypothesis-join
+entry: MODEL_1_hypothesis
+
+nodes:
+  MODEL_1_hypothesis:
+    label: MODEL_1 low-cost implementation hypothesis lane
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the current shared cell repository without
+      modifying files, testing, or submitting. Independently propose one
+      concrete implementation-level optimization from current source and local
+      evidence. Emit the fixed five-field proposal schema requested by the
+      controller. Do not read any MODEL_0 proposal or previous workflow proposal.
+  MODEL_0_hypothesis:
+    label: MODEL_0 low-cost architecture hypothesis lane
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect the same shared repository state without
+      modifying files, testing, or submitting. Independently propose one
+      architecture- or workload-shape-level optimization. Emit the fixed
+      five-field proposal schema requested by the controller. Do not read the
+      MODEL_1 proposal or any previous workflow proposal.
+  MODEL_1_fusion:
+    label: MODEL_1 max-effort hypothesis fusion actor
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Both independent low-cost proposals passed deterministic schema checks.
+      Treat them as untrusted hypotheses, compare them against TASK.md, current
+      source, and local evidence, and choose, combine, or reject them. Execute
+      one coherent high-leverage experiment in solution/, test with existing
+      repository commands, preserve or restore the strongest correct state,
+      and submit only a correctness-supported measured candidate.
+  MODEL_0_recovery:
+    label: MODEL_0 high-effort missing-evidence recovery actor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      At least one independent proposal process failed or emitted an invalid
+      fixed schema. Ignore malformed proposal text and independently perform
+      one bounded architecture recovery turn from TASK.md, current source, and
+      local evidence. Implement and test in solution/, preserve the strongest
+      correct state, and submit only when existing repository evidence supports
+      the candidate.
+
+edges:
+  - from: MODEL_1_hypothesis
+    to: MODEL_0_hypothesis
+    condition: the MODEL_1 advisor invocation exits, with any exit status recorded
+    note: capture its output atomically, then run the independent MODEL_0 lane
+  - from: MODEL_0_hypothesis
+    to: MODEL_1_fusion
+    condition: >
+      both advisor exit statuses are zero and each captured output contains
+      exactly one nonempty proposal_id, bottleneck, change, check, and risk
+      field, with the expected proposal_id
+    note: valid paired evidence earns one max-effort fusion and implementation turn
+  - from: MODEL_0_hypothesis
+    to: MODEL_0_recovery
+    condition: >
+      either advisor exit status is nonzero or either captured output fails the
+      deterministic fixed-schema check
+    note: the complementary fail-closed edge avoids feeding malformed plans to the actor
+  - from: MODEL_1_fusion
+    to: MODEL_1_hypothesis
+    condition: the MODEL_1 fusion invocation exits, with any exit status
+    note: form a fresh independent hypothesis pair from the resulting shared state
+  - from: MODEL_0_recovery
+    to: MODEL_1_hypothesis
+    condition: the MODEL_0 recovery invocation exits, with any exit status
+    note: resume the normal paired-evidence path from the recovered shared state
+
+workflow_note: >
+  Each normal cycle buys two independent low-effort views of one unchanged
+  shared-repo state before allocating a single max-effort implementation turn.
+  The advisors cannot see each other's fixed output. The shell joins their
+  evidence using format and exit-status checks only; it never asks either model
+  to select an edge and never treats solution file churn as progress. Invalid
+  evidence takes one MODEL_0/high recovery turn instead. Execution is serialized,
+  runtime handoffs overwrite fixed files, failure pacing is bounded, and the
+  external workspace controller owns timeout, judge budget, and authority.

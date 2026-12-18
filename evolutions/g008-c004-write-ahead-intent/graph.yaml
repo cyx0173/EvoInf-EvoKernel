@@ -1,0 +1,95 @@
+name: lite-g008-c004-write-ahead-intent
+entry: epoch_open
+
+nodes:
+  epoch_open:
+    label: Write-ahead epoch controller
+    instruction: >
+      Capture a content-and-mode manifest of the live solution, clear the fixed
+      admission slots, and publish one epoch-specific MODEL_0 prompt.
+  MODEL_0_write_ahead_explorer:
+    label: MODEL_0 intent-bounded architecture explorer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Inspect the shared repository, choose one coherent architectural
+      optimization, and atomically declare its hypothesis ID and at most eight
+      solution paths before editing. Wait for shell admission, then implement
+      and test only within admitted paths. Do not commit or submit.
+  intent_settle:
+    label: Deterministic intent-alignment classifier
+    instruction: >
+      After MODEL_0 exits, capture the new solution manifest and classify the turn
+      as aligned exactly when MODEL_0 exited zero, admission was ALLOW, at least one
+      solution path changed, and every changed path was declared. Otherwise
+      classify the deterministic complement as containment.
+  MODEL_1_aligned_integrator:
+    label: MODEL_1 aligned deep integrator and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the live implementation and the path-level intent receipt,
+      validate the claimed mechanism across relevant shapes, continue deep
+      optimization, and commit or submit only when correctness and evidence
+      justify release.
+  MODEL_1_containment_integrator:
+    label: MODEL_1 contract-containment integrator
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Inspect an absent, malformed, failed, empty, or out-of-intent MODEL_0 turn;
+      repair incoherent state without blindly discarding useful work, test the
+      resulting incumbent, and commit or submit only when justified.
+  epoch_close:
+    label: Epoch receipt and bounded pacing controller
+    instruction: >
+      Overwrite the fixed transition receipt, apply bounded status-aware
+      pacing, and begin the next write-ahead epoch.
+
+edges:
+  - from: epoch_open
+    to: MODEL_0_write_ahead_explorer
+    condition: the pre-turn manifest and epoch prompt were atomically published
+    note: Begin one real MODEL_0/high actor turn with a bounded admission window.
+  - from: MODEL_0_write_ahead_explorer
+    to: intent_settle
+    condition: the MODEL_0 process exited with any status and its admission watcher was closed
+    note: Classify the actual live-repository delta; never trust a prose quality claim.
+  - from: intent_settle
+    to: MODEL_1_aligned_integrator
+    condition: >
+      MODEL_0_exit_status == 0 AND admission == ALLOW AND changed_path_count > 0
+      AND every changed solution path is present in the validated declared path set
+    note: A coherent declared experiment earns one maximum-effort integration turn.
+  - from: intent_settle
+    to: MODEL_1_containment_integrator
+    condition: >
+      deterministic complement: nonzero MODEL_0 exit, non-ALLOW admission, no
+      solution change, or at least one changed solution path was undeclared
+    note: Spend fewer tokens containing an incoherent or contract-misaligned turn.
+  - from: MODEL_1_aligned_integrator
+    to: epoch_close
+    condition: the single MODEL_1/max process exits with any status
+    note: Close the aligned epoch after one real integration and possible release turn.
+  - from: MODEL_1_containment_integrator
+    to: epoch_close
+    condition: the single MODEL_1/high process exits with any status
+    note: Close the containment epoch after one real repair and possible release turn.
+  - from: epoch_close
+    to: epoch_open
+    condition: the fixed receipt was overwritten and bounded pacing completed
+    note: Re-plan from the exact retained live state with a fresh intent.
+
+workflow_note: >
+  Each epoch is a serial write-ahead transaction without rollback or exclusive
+  ownership. MODEL_0/high first inspects the shared repo, then declares one bounded
+  path set through a fixed admission slot before implementing. The shell never
+  scores code, chooses a candidate, or restores files; it only validates the
+  intent schema and compares pre/post manifests. An aligned nonempty delta earns
+  MODEL_1/max convergence. Every other observable outcome takes the closed
+  MODEL_1/high containment edge. MODEL_1 alone may commit or submit. All model
+  invocations are fresh, one runs at a time, and external controls own timeout,
+  judge budget, authoritative evaluation, and token accounting.

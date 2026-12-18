@@ -1,0 +1,80 @@
+name: lite-g008-c001-source-surface-thermostat
+entry: complexity_census
+
+nodes:
+  complexity_census:
+    label: Source-surface census
+    kind: controller
+    mode: router
+    instruction: >
+      Measure the live solution source surface as regular-file bytes plus 4096
+      units per regular file, excluding bytecode caches. Maintain the smallest
+      observed positive surface as a floor and select exactly one complementary
+      branch at the fixed 9/8 threshold. Launch no model and inspect no score,
+      benchmark, judge, harness, model output, or session-token evidence.
+  MODEL_0_frontier_builder:
+    label: MODEL_0 frontier builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      When the source surface is below the pressure threshold, inspect the live
+      shared repository and perform one concrete high-leverage optimization
+      experiment. Edit and test the real solution, preserve useful work, and
+      leave integration, commit, and submission authority to MODEL_1.
+  MODEL_0_surface_compactor:
+    label: MODEL_0 source-surface compactor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      When the source surface is at least 9/8 of its observed floor, reduce
+      redundant source surface while preserving or improving correctness and
+      performance. Work concretely in the live solution, test the result, and
+      leave commit and submission authority to MODEL_1. Do not merely delete
+      useful specialization to satisfy the metric.
+  MODEL_1_release_owner:
+    label: MODEL_1 release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Reconcile the preceding live MODEL_0 work with the strongest incumbent,
+      repair correctness, exploit any useful mechanism or released complexity
+      headroom, test across relevant cases, and act as the sole committer and
+      submitter when evidence justifies release.
+
+edges:
+  - from: complexity_census
+    to: MODEL_0_surface_compactor
+    condition: >
+      current source-surface units are greater than the observed floor and are
+      at least ceil(9 * floor / 8)
+  - from: complexity_census
+    to: MODEL_0_frontier_builder
+    condition: >
+      deterministic complement: current units equal the floor or are below
+      ceil(9 * floor / 8)
+  - from: MODEL_0_frontier_builder
+    to: MODEL_1_release_owner
+    condition: the single MODEL_0 process exits with any status
+  - from: MODEL_0_surface_compactor
+    to: MODEL_1_release_owner
+    condition: the single MODEL_0 process exits with any status
+  - from: MODEL_1_release_owner
+    to: complexity_census
+    condition: the single MODEL_1 process exits with any status and bounded status-aware pacing completes
+
+workflow_note: >
+  This serialized source-surface thermostat treats accumulated implementation
+  breadth as coordination pressure. A shell-only census maintains a monotone
+  minimum source-surface floor and uses a closed 9/8 comparison to choose one
+  of two high-effort MODEL_0 actors: concrete frontier construction below the
+  threshold or correctness-preserving compaction above it. Both paths converge
+  on the same max-effort MODEL_1 release owner, which alone may commit or submit,
+  then return to the census. The controller never routes on a score, source
+  fingerprint change/stall, exit success, token use, duration, ballot, model
+  text, feedback, workload result, candidate race, snapshot, or lease. There is
+  one live shared solution, one model process at a time, fixed overwritten
+  controller files, signal cleanup, and bounded pacing until the external
+  workspace timeout or judge budget stops the cell.

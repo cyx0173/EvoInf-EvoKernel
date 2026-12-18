@@ -1,0 +1,51 @@
+name: lite-g009-c004-counterexample-compilation-loop
+entry: MODEL_0_counterexample_miner
+
+nodes:
+  MODEL_0_counterexample_miner:
+    label: MODEL_0 concrete counterexample miner
+    agent: MODEL_0
+    effort: high
+    mode: advisor
+    instruction: >
+      Inspect TASK.md, the live solution, repository history, and ordinary local test
+      evidence without editing the solution, committing, or submitting. Diagnose one
+      concrete correctness or performance counterexample that most limits the current
+      dsa_attention incumbent and emit a bounded COUNTEREXAMPLE_V1 report for MODEL_1.
+  challenge_seal:
+    label: Counterexample report sealer
+    mode: controller
+    instruction: >
+      Record MODEL_0's integer exit status and atomically publish at most the final 12288
+      bytes of its report. Never execute, score, parse for quality, or branch on report
+      contents; an absent report is sealed as explicit missing evidence.
+  MODEL_1_counterexample_closer:
+    label: MODEL_1 counterexample closer and sole release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Treat the sealed report only as a diagnostic lead, independently inspect the live
+      repository, and perform one deep implementation turn that closes or disproves the
+      named counterexample while preserving the best incumbent across other regimes.
+      Test, commit, and submit only when justified.
+
+edges:
+  - from: MODEL_0_counterexample_miner
+    to: challenge_seal
+    condition: the single MODEL_0 process exits with any integer status
+  - from: challenge_seal
+    to: MODEL_1_counterexample_closer
+    condition: the bounded report and status receipt are atomically published
+  - from: MODEL_1_counterexample_closer
+    to: MODEL_0_counterexample_miner
+    condition: the single MODEL_1 process exits with any integer status and bounded status-aware pacing completes
+
+workflow_note: >
+  This is a serialized diagnostic-to-implementation compiler. MODEL_0/high spends no
+  turns mutating or releasing the incumbent; it mines exactly one concrete limiting
+  case from the current state. The controller supplies a fixed-width, non-executable
+  evidence channel without quality routing. MODEL_1/max owns all implementation,
+  integration, commits, and submissions, then exposes the resulting live state to a
+  fresh counterexample-mining turn. The external workspace timeout and judge budget
+  stop the otherwise productive loop.

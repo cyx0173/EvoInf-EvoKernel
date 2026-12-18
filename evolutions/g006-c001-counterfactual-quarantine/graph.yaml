@@ -1,0 +1,87 @@
+name: lite-g006-c001-counterfactual-quarantine
+entry: incumbent_capture
+
+nodes:
+  incumbent_capture:
+    label: Incumbent escrow capture
+    kind: controller
+    instruction: >
+      Move the current shared-repo solution into one fixed escrow slot, clone it
+      back as the live speculative tree, and prepare the MODEL_0 prompt. This is a
+      shell-only transaction boundary; it runs no model and preserves a directly
+      restorable incumbent.
+  MODEL_0_quarantined_counterfactual:
+    label: MODEL_0 quarantined counterfactual builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and repository instructions, then use the live shared-repo
+      solution copy for one aggressive, materially different implementation and
+      local test campaign. Do not inspect the escrowed incumbent, commit, or
+      submit. The entire speculative solution will be quarantined after this
+      invocation, so leave concrete source and ordinary repository-generated
+      local evidence rather than a prose handoff.
+  rollback_publish:
+    label: Unconditional rollback and candidate publication
+    kind: controller
+    instruction: >
+      Move the speculative solution into the fixed candidate slot, restore the
+      untouched incumbent as the live solution, and publish a bounded file-level
+      difference manifest plus direct paths to both trees. This shell node does
+      not score, validate, select, or promote the speculative candidate.
+  MODEL_1_transplant_owner:
+    label: MODEL_1 incumbent-safe transplant owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the restored live incumbent, the read-only quarantined
+      candidate, and their controller manifest. Treat the candidate as untrusted
+      counterfactual evidence. Selectively reimplement only ideas justified by
+      source and local tests, continue deep optimization, preserve or restore the
+      strongest correct live solution, and alone own commit and submission use.
+      Never run or edit the quarantined tree.
+  escrow_retire:
+    label: Fixed-slot retirement and pacing
+    kind: controller
+    instruction: >
+      Record both agent exit statuses, remove the one fixed quarantined candidate,
+      apply deterministic bounded status-aware pacing, and begin another capture.
+      No agent output, score, file-change result, or elapsed duration selects an
+      edge.
+
+edges:
+  - from: incumbent_capture
+    to: MODEL_0_quarantined_counterfactual
+    condition: the incumbent is escrowed and a live speculative copy plus prompt exist
+    note: Begin exactly one high-effort speculative editing turn.
+  - from: MODEL_0_quarantined_counterfactual
+    to: rollback_publish
+    condition: the single MODEL_0 invocation exits with any status
+    note: Quarantine the resulting tree and restore the incumbent unconditionally.
+  - from: rollback_publish
+    to: MODEL_1_transplant_owner
+    condition: the incumbent is live and the candidate path plus bounded manifest are published
+    note: Give MODEL_1 concrete counterfactual source without directly promoting it.
+  - from: MODEL_1_transplant_owner
+    to: escrow_retire
+    condition: the single MODEL_1 invocation exits with any status
+    note: Preserve the live MODEL_1-owned state and retire only the quarantined copy.
+  - from: escrow_retire
+    to: incumbent_capture
+    condition: fixed-slot cleanup and bounded status-aware pacing complete
+    note: Start a fresh transaction from the current live incumbent.
+
+workflow_note: >
+  This is a serial counterfactual-quarantine loop. MODEL_0/high performs real edits
+  and tests on a temporary live copy inside the shared repository, but shell
+  control always quarantines that whole tree and restores the incumbent before
+  MODEL_1 runs. MODEL_1/max inspects concrete source differences and selectively
+  transplants justified ideas into the live incumbent; it is the sole commit and
+  submission owner. There is no candidate comparison, acceptance gate, score or
+  benchmark routing, fixed role quota, parallel fork/join, delayed stdout advice,
+  or resumed session. Every outcome traverses the same five-node cycle, only one
+  agent process runs at once, escrow paths are fixed and overwritten, and failures
+  affect only capped pacing. Timeout, judge budget, authoritative evaluation, and
+  token accounting remain external.

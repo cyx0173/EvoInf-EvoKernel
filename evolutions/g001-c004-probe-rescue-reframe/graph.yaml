@@ -1,0 +1,74 @@
+name: lite-g001-p004-fingerprint-escalator
+entry: MODEL_0_probe
+
+nodes:
+  MODEL_0_probe:
+    label: MODEL_0 low-cost probe
+    agent: MODEL_0
+    effort: low
+    mode: actor
+    instruction: >
+      Read TASK.md and the shared repo. Identify one concrete, testable optimization
+      direction, implement it when credible, run an appropriate fast test, and submit
+      only when the evidence justifies it. Preserve useful existing work.
+  MODEL_1_exploit:
+    label: MODEL_1 deep exploiter
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the current solution, and available local results. Deeply optimize
+      the concrete direction now present in solution/, verify correctness and speed,
+      and submit promising improvements.
+  MODEL_1_rescue:
+    label: MODEL_1 stalled-probe rescuer
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding low-cost probe failed or left solution/ unchanged. Diagnose the
+      blocker, repair broken work or implement a practical alternative, test it, and
+      submit only a supported improvement.
+  MODEL_0_reframe:
+    label: MODEL_0 stagnation reframer
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding deep MODEL_1 turn failed or left solution/ unchanged. Challenge the
+      current assumptions, pursue a materially different kernel strategy, and leave a
+      concrete tested solution change for the next deep exploitation turn when possible.
+
+edges:
+  - from: MODEL_0_probe
+    to: MODEL_1_exploit
+    condition: probe_changed
+    observable: MODEL_0 exits zero and the solution/ regular-file fingerprint changed.
+  - from: MODEL_0_probe
+    to: MODEL_1_rescue
+    condition: probe_stalled
+    observable: MODEL_0 exits nonzero or the solution/ regular-file fingerprint did not change.
+  - from: MODEL_1_rescue
+    to: MODEL_0_probe
+    condition: always
+    observable: The single MODEL_1 rescue invocation has exited.
+  - from: MODEL_1_exploit
+    to: MODEL_0_probe
+    condition: exploit_changed
+    observable: MODEL_1 exits zero and the solution/ regular-file fingerprint changed.
+  - from: MODEL_1_exploit
+    to: MODEL_0_reframe
+    condition: exploit_stalled
+    observable: MODEL_1 exits nonzero or the solution/ regular-file fingerprint did not change.
+  - from: MODEL_0_reframe
+    to: MODEL_1_exploit
+    condition: always
+    observable: The single MODEL_0 reframe invocation has exited.
+
+workflow_note: >
+  A low-effort MODEL_0 probe cheaply searches for a concrete edit. A successful edit earns
+  a max-effort MODEL_1 exploitation turn; an empty or failed probe receives one high-effort
+  MODEL_1 rescue before probing again. If deep exploitation itself stalls, one high-effort
+  MODEL_0 reframe must finish before MODEL_1 retries. The runner executes one foreground agent
+  at a time in the shared repo, computes branches from exit status and solution fingerprints,
+  and uses bounded backoff until the external workspace controller stops the cell.

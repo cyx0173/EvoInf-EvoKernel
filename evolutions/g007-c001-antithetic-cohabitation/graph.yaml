@@ -1,0 +1,79 @@
+name: lite-g007-c001-antithetic-cohabitation
+entry: pair_open
+
+nodes:
+  pair_open:
+    label: Antithetic pair receipt controller
+    kind: controller
+    instruction: >
+      Without invoking a model or copying the solution, assign the next bounded
+      pair number and record the current solution digest in one overwritten
+      receipt. Render fixed prompts for the two declared actors. The receipt is
+      descriptive context only and never selects a route.
+  MODEL_0_antithetic_builder:
+    label: MODEL_0 cohabiting assumption-inversion builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current live solution, and
+      ordinary local evidence. Identify one high-leverage assumption in the
+      incumbent mechanism and implement a bounded antithetic inversion beside
+      the incumbent in the same legal solution tree, using a safe in-source
+      dispatch or toggle so both paths remain inspectable and testable. Exercise
+      both paths with existing repository mechanisms, default to the strongest
+      correct observed behavior, and leave the pair coherent for causal
+      synthesis. Do not commit or submit.
+  MODEL_1_causal_collapse:
+    label: MODEL_1 causal synthesizer and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the live cohabiting incumbent and assumption-inversion paths left
+      by MODEL_0. Reproduce the discriminating checks, determine which mechanism or
+      combination explains the useful behavior, and collapse the pair back to
+      one canonical maintainable solution with temporary toggles and dead paths
+      removed. Continue one deep evidence-driven optimization turn, test
+      thoroughly, and commit or submit only a correctness-supported measured
+      candidate through repository-provided mechanisms.
+  pair_close:
+    label: Pair completion and pacing controller
+    kind: controller
+    instruction: >
+      Record both direct process exit statuses and the final solution digest in
+      one overwritten transition receipt. Retain the live repository exactly as
+      left by MODEL_1, apply bounded status-aware pacing, and unconditionally open
+      the next pair. Do not inspect model prose, benchmark results, judge state,
+      or solution quality.
+
+edges:
+  - from: pair_open
+    to: MODEL_0_antithetic_builder
+    condition: the next pair number, pre-pair solution digest, and both fixed prompts were written successfully
+    note: Start one real high-effort in-place antithetic construction turn.
+  - from: MODEL_0_antithetic_builder
+    to: MODEL_1_causal_collapse
+    condition: the single MODEL_0 process exits with any status
+    note: MODEL_1 inspects the actual live tree; no output schema or candidate copy gates the handoff.
+  - from: MODEL_1_causal_collapse
+    to: pair_close
+    condition: the single MODEL_1 process exits with any status
+    note: Close the pair after one real max-effort synthesis and release turn.
+  - from: pair_close
+    to: pair_open
+    condition: the fixed transition receipt is written and bounded pacing completes
+    note: Begin a fresh causal pair from the exact retained live state.
+
+workflow_note: >
+  This branch-free ring makes alternatives coexist inside one live, legal
+  solution rather than forking, snapshotting, escrowing, racing, voting on, or
+  routing between candidate trees. MODEL_0/high performs a concrete antithetic
+  assumption inversion without release authority. MODEL_1/max immediately tests
+  causal contrast, synthesizes useful mechanisms, removes experimental
+  scaffolding, and solely owns commit and submission. The two zero-token
+  controller nodes only stamp and close each pair; their receipts never carry
+  model advice or choose an edge. Calls are fresh and serialized, exactly one
+  child is tracked, runtime files are overwritten, failure pacing is capped,
+  and workspace timeout, judge budget, authoritative scoring, and token
+  accounting remain external.

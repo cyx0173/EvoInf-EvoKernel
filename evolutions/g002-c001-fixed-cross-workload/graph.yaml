@@ -1,0 +1,61 @@
+name: lite-g002-c001-workload-curriculum
+entry: MODEL_0_large_architect
+
+nodes:
+  MODEL_0_large_architect:
+    label: MODEL_0 large-workload architecture specialist
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the shared repository and available per-workload
+      evidence, and spend this turn on one architecture-level experiment aimed
+      at the large-workload regime. Implement and test the experiment in
+      solution/ while preserving the strongest correct shared state. Do not
+      submit; leave the candidate for the later integration owner.
+  MODEL_0_small_tuner:
+    label: MODEL_0 low-cost small-workload tuner
+    agent: MODEL_0
+    effort: low
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the large-workload specialist's current shared
+      state. Make at most one narrow, evidence-backed adjustment for the
+      small-workload regime, only if it preserves the preceding architecture.
+      Test locally and edit only solution/. Do not submit or begin a broad
+      rewrite; leave integration and full coverage to the next node.
+  MODEL_1_integrator:
+    label: MODEL_1 cross-workload integrator and submitter
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md and audit the two specialists' shared candidate across all
+      required shapes. Integrate, repair, or revert their edits as evidence
+      requires; pursue one high-value cross-workload refinement; run the
+      prescribed correctness and performance checks; and submit only a correct,
+      measured candidate through the repository-provided path.
+
+edges:
+  - from: MODEL_0_large_architect
+    to: MODEL_0_small_tuner
+    condition: the MODEL_0 large-specialist process exits, with any exit status
+    note: Batch the architecture attempt before allocating the cheap tuning pass.
+  - from: MODEL_0_small_tuner
+    to: MODEL_1_integrator
+    condition: the MODEL_0 small-tuner process exits, with any exit status
+    note: Give the combined shared state to the sole integration and submission owner.
+  - from: MODEL_1_integrator
+    to: MODEL_0_large_architect
+    condition: the MODEL_1 integrator process exits, with any exit status
+    note: Begin the next fixed curriculum epoch after bounded status-aware backoff.
+
+workflow_note: >
+  The runner executes a fixed three-node curriculum in one shared cell repo:
+  MODEL_0/high targets the generation-1 weakness on large workloads, MODEL_0/low makes
+  one conservative small-workload adjustment, and MODEL_1/max integrates and owns
+  all submissions. This batches two specialized passes behind one max-effort
+  convergence pass, rather than routing on solution fingerprints, stalls, or
+  model ballots. Each node runs exactly once per epoch, all transitions are
+  process-exit observations, execution is sequential, and status-aware backoff
+  is bounded at twenty seconds. Workspace timeout and judge budget stay external.

@@ -1,0 +1,66 @@
+name: lite-g006-c003-content-addressed-role-sampler
+entry: dispatch_sampler
+
+nodes:
+  dispatch_sampler:
+    label: Deterministic content-addressed role sampler
+    kind: controller
+    instruction: >
+      Without calling an agent, compute a SHA-256 digest from the current Git HEAD,
+      the sorted content digests of ordinary files below solution/, and a persistent
+      nonnegative dispatch index. Use the first hexadecimal selector digit to choose
+      the next actor. Select MODEL_0 only when the previous completed actor was not MODEL_0
+      and the digit is c, d, e, or f; select MODEL_1 otherwise. Atomically persist the
+      incremented index and a fixed-size dispatch receipt before invoking the actor.
+  MODEL_1_convergence:
+    label: MODEL_1 favored convergence and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared repo, and the
+      controller receipt. Reconcile any existing work, preserve or restore the
+      strongest correct implementation, and complete one deep optimization turn.
+      Implement and test a high-leverage improvement. MODEL_1 is the sole commit and
+      submission owner and spends judge budget only on a correctness-supported,
+      locally measured candidate.
+  MODEL_0_discontinuity:
+    label: MODEL_0 sparse discontinuity actor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared repo, and the
+      controller receipt. Challenge one limiting assumption with a materially
+      different bounded architecture, specialization, or dispatch experiment.
+      Edit and test only in the shared repo, preserve or restore the strongest
+      correct state, and leave concrete work for MODEL_1. Do not commit or submit.
+
+edges:
+  - from: dispatch_sampler
+    to: MODEL_0_discontinuity
+    condition: previous_actor_is_not_MODEL_0 AND selector_hex_digit_is_one_of_c_d_e_f
+    note: Sparse content-addressed diversity turn; all inputs and the exact selector are recorded.
+  - from: dispatch_sampler
+    to: MODEL_1_convergence
+    condition: previous_actor_is_MODEL_0 OR selector_hex_digit_is_one_of_0_through_b
+    note: Deterministic complement; also prevents consecutive MODEL_0 turns.
+  - from: MODEL_1_convergence
+    to: dispatch_sampler
+    condition: MODEL_1_process_exited_with_any_status
+    note: Record exit status and completed actor, apply bounded pacing, then resample fresh state.
+  - from: MODEL_0_discontinuity
+    to: dispatch_sampler
+    condition: MODEL_0_process_exited_with_any_status
+    note: Record exit status and completed actor, apply bounded pacing, then force at least one MODEL_1 turn.
+
+workflow_note: >
+  This is a serialized content-addressed sampler, not a progress router or a fixed
+  cadence. The controller consumes zero agent tokens and never reads model output,
+  benchmark results, judge state, elapsed service, or quality signals. Repository
+  state and a monotone dispatch index deterministically remix actor selection; c-f
+  selects MODEL_0/high only when the last actor was not MODEL_0, and every other state
+  selects MODEL_1/max. Thus MODEL_0 supplies sparse live-repo discontinuities while
+  MODEL_1 owns convergence and release. One foreground child runs at a time, runtime
+  artifacts are overwritten rather than accumulated, failures use bounded backoff,
+  and external workspace and judge controllers remain authoritative.

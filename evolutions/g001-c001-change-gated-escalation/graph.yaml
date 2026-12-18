@@ -1,0 +1,65 @@
+name: lite-g001-p001-change-gated-escalation
+entry: MODEL_0_scout
+
+nodes:
+  MODEL_0_scout:
+    label: MODEL_0 low-cost scout
+    agent: MODEL_0
+    effort: low
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the current shared-repo solution and prior local
+      evidence. Select one concrete, high-leverage dsa_attention hypothesis,
+      implement the smallest useful experiment in solution/, run an appropriate
+      fast check, and leave the repo ready for a focused handoff. Do not edit the
+      task, benchmark, judge, dataset, or harness.
+  MODEL_1_builder:
+    label: MODEL_1 focused builder
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Inspect TASK.md, the shared solution, current diff, and available local
+      results. Turn the most promising current idea into a correct measured
+      implementation, repair weak changes, and submit only when justified by
+      the repository's prescribed tests. Work only in the shared cell repo and
+      do not edit benchmark, judge, dataset, task, or harness files.
+  MODEL_1_verify_submit:
+    label: MODEL_1 max-effort verifier and closer
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      A deterministic solution-content check found a new candidate this cycle.
+      Deeply audit its correctness and workload coverage, benchmark it with the
+      prescribed repository commands, fix or revert regressions, pursue a final
+      high-value refinement, and submit a correct improvement when warranted.
+      Do not edit benchmark, judge, dataset, task, or harness files.
+
+edges:
+  - from: MODEL_0_scout
+    to: MODEL_1_builder
+    condition: after the scout invocation finishes, including after bounded retry exhaustion
+    note: always hand the shared repo to the focused builder
+  - from: MODEL_1_builder
+    to: MODEL_1_verify_submit
+    condition: SHA-256 fingerprint of versioned and unignored solution/ files differs from the fingerprint captured before MODEL_0_scout
+    note: spend max effort only when the cycle produced a material solution delta
+  - from: MODEL_1_builder
+    to: MODEL_0_scout
+    condition: SHA-256 fingerprint of versioned and unignored solution/ files equals the fingerprint captured before MODEL_0_scout
+    note: skip expensive verification when the cycle left no material solution delta
+  - from: MODEL_1_verify_submit
+    to: MODEL_0_scout
+    condition: after the verifier invocation finishes, including after bounded retry exhaustion
+    note: begin a fresh evidence-driven exploration cycle
+
+workflow_note: >
+  The workflow runs one child process at a time in the shared cell repo. Each
+  cycle records a deterministic content fingerprint for solution/, uses a
+  low-effort MODEL_0 pass to generate a concrete experiment, and gives a
+  high-effort MODEL_1 pass responsibility for implementation and measurement.
+  Only a cycle that changes solution content pays for a max-effort MODEL_1 audit
+  and submission pass; unchanged cycles return directly to scouting. Every CLI
+  failure is retried at most twice with bounded 5- and 10-second backoff, while
+  workspace timeout, authoritative evaluation, and judge budget remain external.

@@ -1,0 +1,126 @@
+name: lite-g006-c005-failure-atomic-turns
+entry: checkpoint_MODEL_0
+
+nodes:
+  checkpoint_MODEL_0:
+    label: MODEL_0 transaction checkpoint
+    kind: controller
+    instruction: >
+      Atomically replace one bounded archive with the current solution/ tree and
+      mark a MODEL_0 transaction open. Launch no model and inspect no benchmark or
+      judge state.
+  MODEL_0_transaction:
+    label: MODEL_0 counterfactual transaction
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      ordinary local evidence. Perform one coherent architecture-level or
+      specialization experiment in solution/, test it through existing
+      repository mechanisms, and preserve or restore the strongest correct
+      incumbent. Do not submit; MODEL_1 owns integration and release. Do not edit
+      benchmark, judge, task, dataset, harness, or workflow files.
+  settle_MODEL_0:
+    label: MODEL_0 transaction status classifier
+    kind: controller
+    instruction: >
+      Read only the direct MODEL_0 process exit status. A zero status commits the
+      live solution by deleting its checkpoint; a nonzero status takes the
+      explicit rollback edge. Launch no model.
+  rollback_MODEL_0:
+    label: MODEL_0 failure rollback
+    kind: controller
+    instruction: >
+      After a nonzero MODEL_0 exit, restore solution/ byte-for-byte from the
+      pre-invocation archive, close the transaction, and continue. Do not touch
+      ordinary test records or any judge, benchmark, task, or harness file.
+  checkpoint_MODEL_1:
+    label: MODEL_1 transaction checkpoint
+    kind: controller
+    instruction: >
+      Atomically replace one bounded archive with the current solution/ tree and
+      mark a MODEL_1 transaction open. Launch no model and inspect no benchmark or
+      judge state.
+  MODEL_1_transaction:
+    label: MODEL_1 integration and release transaction
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current shared solution, and
+      ordinary local evidence. Audit the incumbent and preceding MODEL_0 work,
+      integrate, repair, or replace it as evidence warrants, then pursue one
+      deep high-leverage optimization. Test proportionally and submit only a
+      measured correctness-supported candidate through repository-provided
+      mechanisms. Do not edit benchmark, judge, task, dataset, harness, or
+      workflow files.
+  settle_MODEL_1:
+    label: MODEL_1 transaction status classifier
+    kind: controller
+    instruction: >
+      Read only the direct MODEL_1 process exit status. A zero status commits the
+      live solution by deleting its checkpoint; a nonzero status takes the
+      explicit rollback edge. Launch no model.
+  rollback_MODEL_1:
+    label: MODEL_1 failure rollback
+    kind: controller
+    instruction: >
+      After a nonzero MODEL_1 exit, restore solution/ byte-for-byte from the
+      pre-invocation archive, close the transaction, and continue. Do not touch
+      ordinary test records or any judge, benchmark, task, or harness file.
+
+edges:
+  - from: checkpoint_MODEL_0
+    to: MODEL_0_transaction
+    condition: the MODEL_0 pre-turn solution archive was atomically written
+    note: Begin exactly one high-effort MODEL_0 transaction.
+  - from: MODEL_0_transaction
+    to: settle_MODEL_0
+    condition: the single MODEL_0 process exits with any status
+    note: Preserve the direct exit status for deterministic settlement.
+  - from: settle_MODEL_0
+    to: checkpoint_MODEL_1
+    condition: MODEL_0_exit_status == 0
+    note: Commit the live solution state and checkpoint it for MODEL_1.
+  - from: settle_MODEL_0
+    to: rollback_MODEL_0
+    condition: MODEL_0_exit_status != 0
+    note: A failed or interrupted MODEL_0 turn cannot leak partial solution edits.
+  - from: rollback_MODEL_0
+    to: checkpoint_MODEL_1
+    condition: the pre-MODEL_0 solution archive was fully restored
+    note: Give MODEL_1 the known pre-transaction incumbent.
+  - from: checkpoint_MODEL_1
+    to: MODEL_1_transaction
+    condition: the MODEL_1 pre-turn solution archive was atomically written
+    note: Begin exactly one max-effort MODEL_1 transaction.
+  - from: MODEL_1_transaction
+    to: settle_MODEL_1
+    condition: the single MODEL_1 process exits with any status
+    note: Preserve the direct exit status for deterministic settlement.
+  - from: settle_MODEL_1
+    to: checkpoint_MODEL_0
+    condition: MODEL_1_exit_status == 0
+    note: Commit the live solution state and begin the next transaction pair.
+  - from: settle_MODEL_1
+    to: rollback_MODEL_1
+    condition: MODEL_1_exit_status != 0
+    note: A failed or interrupted MODEL_1 turn cannot leak partial solution edits.
+  - from: rollback_MODEL_1
+    to: checkpoint_MODEL_0
+    condition: the pre-MODEL_1 solution archive was fully restored
+    note: Begin the next pair from the known pre-transaction incumbent.
+
+workflow_note: >
+  Every agent visit is a failure-atomic transaction over only solution/. Before
+  an actor starts, a shell controller records one overwritten archive. Exit zero
+  retains the live solution; any nonzero exit restores the archive before the
+  other model sees the repository. MODEL_0/high performs counterfactual experiments
+  without submitting and MODEL_1/max owns integration and release. Topology never
+  depends on scores, file-change quality, model text, ballots, elapsed time,
+  service accounting, workload classes, or historical artifacts. This is not a
+  candidate fork: no agent reads a snapshot, no alternatives coexist, and no
+  candidate is compared or selected. Calls are fresh, serialized, and bounded to
+  one child; archives and controller files are overwritten. Workspace timeout,
+  judge budget, authoritative evaluation, and token accounting remain external.

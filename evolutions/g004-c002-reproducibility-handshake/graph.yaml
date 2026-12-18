@@ -1,0 +1,81 @@
+name: lite-g004-c002-reproducibility-handshake
+entry: MODEL_1_candidate_builder
+
+nodes:
+  MODEL_1_candidate_builder:
+    label: MODEL_1 measured candidate builder
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, repo/AGENTS.md when present, the current shared repository,
+      and existing local evidence. Preserve the strongest correct solution and
+      perform one coherent high-leverage optimization experiment under
+      solution/. Iterate with repository-provided checks and, when the candidate
+      is credible, finish with a full local benchmark. Do not submit; the
+      reproducible-release node is the sole submission owner.
+  MODEL_0_repeat_probe:
+    label: MODEL_0 low-cost same-candidate repeat probe
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Do not modify solution/ or any source file. Inspect TASK.md and the current
+      shared candidate, then run exactly one repository-provided full benchmark
+      of that unchanged candidate. Do not submit. Report any correctness,
+      completeness, or run-to-run stability concern, but leave routing to the
+      shell's benchmark certificate comparison.
+  MODEL_1_reproducible_release:
+    label: MODEL_1 max-effort reproducible release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The shell observed two complete full benchmark rows for the same kernel
+      and harness whose geomean speedups agree within eight percent. Audit the
+      unchanged candidate and the certificate for correctness and coverage.
+      Do not redesign or edit solution/ in this node. If the exact candidate is
+      sound and worth judge budget, commit and submit it only through the
+      repository-provided path; otherwise decline submission and leave it for
+      the next builder turn.
+
+edges:
+  - from: MODEL_1_candidate_builder
+    to: MODEL_0_repeat_probe
+    condition: the single MODEL_1 builder invocation exits, with any status
+    note: Measure the resulting candidate independently; builder status is retained for the later certificate decision.
+  - from: MODEL_0_repeat_probe
+    to: MODEL_1_reproducible_release
+    condition: >
+      both agent invocations exited zero; each invocation appended at least one
+      valid mode=full row to the resolved shared repo's benchmark.csv; the
+      selected latest rows have the same nonempty kernel_sha and harness_sha,
+      both have workloads_passed=workloads_total>0 and finite positive
+      geomean_speedup, and max(geomean)/min(geomean) <= 1.08
+    note: Buy max-effort release and judge consideration only for a repeatable unchanged candidate.
+  - from: MODEL_0_repeat_probe
+    to: MODEL_1_candidate_builder
+    condition: >
+      deterministic complement of the reproducible-release condition, including
+      either agent failure, an absent shared-repo benchmark.csv, no newly
+      appended valid full row, incomplete workloads, identity mismatch,
+      nonpositive or nonfinite geomean, or a ratio greater than 1.08
+    note: Continue measured construction without spending a max-effort release turn.
+  - from: MODEL_1_reproducible_release
+    to: MODEL_1_candidate_builder
+    condition: the single MODEL_1 release invocation exits, with any status
+    note: Start a fresh measured experiment from the retained shared state.
+
+workflow_note: >
+  This serialized workflow implements a same-candidate reproducibility
+  handshake. MODEL_1/high builds without submitting, MODEL_0/low leaves source
+  unchanged and repeats one full benchmark, and shell logic compares only rows
+  appended during those two visits. Matching complete kernel/harness
+  certificates within an exact eight-percent ratio unlock MODEL_1/max as the sole
+  release owner; the total complement returns directly to building. This is not
+  a historical best ratchet, a competing checkpoint tournament, a workload
+  imbalance router, a plan-validity join, a fixed curriculum, or a file-change
+  gate. The runner first resolves the actual Git-backed shared repo (normally
+  cell-root/repo), derives repo/benchmark.csv from it, and checks that the file
+  exists before every read. Local results control only the edge; authoritative
+  scoring and all budgets remain external.

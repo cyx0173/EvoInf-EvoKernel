@@ -1,0 +1,123 @@
+name: lite-g004-c005-verification-debt-funnel
+entry: MODEL_0_candidate_builder
+
+nodes:
+  MODEL_0_candidate_builder:
+    label: MODEL_0 bounded candidate builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read the supplied TASK.md and the shared repository instructions. Build
+      one concrete architecture-level or workload-specialized dsa_attention
+      improvement in the shared repo, test it with repository-provided commands,
+      and preserve the strongest correct state. Do not submit. Finish a credible
+      visit with a fast or full benchmark so the controller can classify only
+      the rows appended during this visit.
+  MODEL_1_correctness_repair:
+    label: MODEL_1 incomplete-certificate repairer
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Newly appended local benchmark rows exist but none passed every reported
+      workload with a finite positive geomean. Diagnose the concrete correctness
+      or execution failure, make the smallest justified repair in the shared
+      solution, and run a fresh repository-provided fast or full benchmark. Do
+      not submit or start a broad unrelated search.
+  MODEL_1_measurement_recovery:
+    label: MODEL_1 cheap measurement recovery
+    agent: MODEL_1
+    effort: low
+    mode: actor
+    instruction: >
+      The preceding visit produced no readable new dsa_attention fast/full
+      benchmark row, or the expected shared-repo benchmark file was unavailable
+      or malformed. Inspect the shared repo, recover the cheapest legitimate
+      repository-provided correctness and benchmark path, and obtain a fresh
+      measurement if possible. Make only a necessary small solution fix. Do not
+      submit and do not manually create or edit benchmark records.
+  MODEL_1_release_auditor:
+    label: MODEL_1 complete-certificate release auditor
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The immediately preceding visit appended at least one complete positive
+      local fast/full certificate. Audit the current shared solution across
+      correctness boundaries and workload regimes, repair or revert any weak
+      edit, make at most one evidence-backed refinement, and rerun appropriate
+      repository checks after changes. Use the repository-provided commit and
+      submission path only for a correct measured candidate. This is the sole
+      submission node.
+
+edges:
+  - from: MODEL_0_candidate_builder
+    to: MODEL_1_release_auditor
+    condition: >
+      the resolved shared repo has a regular readable benchmark.csv with the
+      expected header, and rows appended during this MODEL_0 visit include a
+      dsa_attention fast/full row with workloads_total > 0,
+      workloads_passed == workloads_total, and finite positive geomean_speedup
+    note: spend max effort only after categorical local completeness is observable
+  - from: MODEL_0_candidate_builder
+    to: MODEL_1_correctness_repair
+    condition: >
+      the benchmark file and header validate and at least one dsa_attention
+      fast/full row was appended during this MODEL_0 visit, but no appended row is
+      a complete positive certificate
+    note: repair demonstrated verification debt before buying a release audit
+  - from: MODEL_0_candidate_builder
+    to: MODEL_1_measurement_recovery
+    condition: >
+      deterministic complement of the preceding two conditions: benchmark.csv
+      is missing, non-regular, unreadable, or malformed, or no relevant row was
+      appended during this MODEL_0 visit
+    note: use a low-cost turn to recover measurement discipline
+  - from: MODEL_1_correctness_repair
+    to: MODEL_1_release_auditor
+    condition: >
+      rows appended during this repair visit contain a complete positive
+      dsa_attention fast/full certificate under the same file and header checks
+    note: a repaired and freshly certified candidate earns release review
+  - from: MODEL_1_correctness_repair
+    to: MODEL_0_candidate_builder
+    condition: >
+      no complete positive certificate was appended during this repair visit,
+      including incomplete, absent, missing-file, unreadable, or malformed cases
+    note: return to architecture work after one bounded repair attempt
+  - from: MODEL_1_measurement_recovery
+    to: MODEL_1_release_auditor
+    condition: >
+      rows appended during this recovery visit contain a complete positive
+      dsa_attention fast/full certificate under the same file and header checks
+    note: recovered trustworthy evidence advances directly to release
+  - from: MODEL_1_measurement_recovery
+    to: MODEL_1_correctness_repair
+    condition: >
+      the benchmark file and header validate and relevant rows were appended
+      during this recovery visit, but none is a complete positive certificate
+    note: concrete failed workloads now justify a focused repair
+  - from: MODEL_1_measurement_recovery
+    to: MODEL_0_candidate_builder
+    condition: >
+      benchmark.csv remains unavailable or malformed, or no relevant row was
+      appended during this recovery visit
+    note: do not spend repeated coordination tokens when measurement remains absent
+  - from: MODEL_1_release_auditor
+    to: MODEL_0_candidate_builder
+    condition: the single release-auditor invocation exits with any status
+    note: start a new bounded candidate from the resulting shared state
+
+workflow_note: >
+  One foreground agent runs at a time with its working directory set to the
+  actual shared cell repo. Before each builder, repair, or measurement visit,
+  the shell records repo/benchmark.csv's line count; afterward it validates the
+  file, its header, and only newly appended rows, then classifies the visit as
+  COMPLETE, INCOMPLETE, or ABSENT. This is a memoryless verification-debt
+  classifier: it never compares scores, maintains a frontier, checkpoints
+  candidates, schedules fixed curricula, or asks a model to choose an edge.
+  COMPLETE earns the sole max-effort release node, INCOMPLETE earns one focused
+  high-effort repair, and ABSENT earns one low-effort measurement recovery.
+  Fixed runtime files, serialized execution, signal cleanup, and capped backoff
+  bound controller growth; timeout and judge budget remain external.

@@ -1,0 +1,78 @@
+name: lite-g006-c002-speculative-patch-escrow
+entry: escrow_open
+
+nodes:
+  escrow_open:
+    label: Reversible incumbent escrow controller
+    kind: controller
+    instruction: >
+      Copy the current live solution into a fixed incumbent escrow, record its
+      deterministic digest and Git HEAD, and prepare one MODEL_0 speculative-build
+      prompt. This node launches no model and does not inspect benchmark or judge
+      state.
+  MODEL_0_speculative_builder:
+    label: MODEL_0 reversible architecture builder
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and the live shared repository, which currently contains the
+      escrowed incumbent. Perform one aggressive but bounded architecture-level
+      or workload-specialization experiment under solution/ and test it with
+      existing repository mechanisms. Do not commit or submit. The controller
+      will export the resulting concrete solution and restore the incumbent, so
+      leave useful executable code even when the experiment needs integration.
+  escrow_publish_restore:
+    label: Concrete patch publication and incumbent restore controller
+    kind: controller
+    instruction: >
+      Export the exact post-MODEL_0 solution to one fixed candidate escrow, produce
+      a concrete binary-capable diff and manifest, then restore the pre-MODEL_0
+      incumbent into the live shared repo and verify its digest. Publication and
+      restoration happen for every MODEL_0 exit status; no score or model prose
+      chooses an edge.
+  MODEL_1_patch_integrator:
+    label: MODEL_1 clean-incumbent integrator and sole submitter
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the restored live incumbent, and the exact candidate escrow,
+      diff, and manifest from the preceding MODEL_0 turn. Treat the candidate as
+      untrusted executable material: selectively integrate, repair, simplify,
+      or reject it based on source and repository evidence, continue the
+      highest-value optimization line, test thoroughly, and commit or submit
+      only a correct measured candidate through repository-provided mechanisms.
+
+edges:
+  - from: escrow_open
+    to: MODEL_0_speculative_builder
+    condition: the incumbent copy, digest, Git metadata, and MODEL_0 prompt are complete
+    note: Begin exactly one reversible MODEL_0 implementation transaction.
+  - from: MODEL_0_speculative_builder
+    to: escrow_publish_restore
+    condition: the single MODEL_0 invocation exits with any status
+    note: Export even a partial concrete candidate before restoring the incumbent.
+  - from: escrow_publish_restore
+    to: MODEL_1_patch_integrator
+    condition: the candidate is published and the live solution digest exactly matches the escrowed incumbent digest
+    note: MODEL_1 receives concrete alternative code while starting from a clean incumbent.
+  - from: MODEL_1_patch_integrator
+    to: escrow_open
+    condition: the single MODEL_1 invocation exits with any status after bounded status-aware pacing
+    note: The resulting live solution becomes the next transaction's incumbent.
+
+workflow_note: >
+  This is a sequential speculative-patch escrow ring. MODEL_0/high performs real
+  implementation and testing in the live shared repo but cannot commit or
+  submit. Shell control exports that exact solution to a fixed escrow and always
+  restores the pre-MODEL_0 incumbent. MODEL_1/max then sees both the clean incumbent
+  and the concrete alternative and is the only integration, commit, and release
+  owner. Unlike a snapshot lookahead, MODEL_0 writes and tests current-epoch code;
+  unlike a challenger duel, there is no second branch, tournament, score, or
+  promotion; unlike a semantic relay, the handoff is executable source rather
+  than model prose. There is no quality route, cadence, ratchet, ballot,
+  persistent session, or concurrent process. Fixed controller paths are
+  overwritten, one foreground child runs at a time, failures only change capped
+  pacing, and workspace timeout, judge budget, authoritative scoring, and token
+  accounting remain external.

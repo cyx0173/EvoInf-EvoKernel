@@ -1,0 +1,86 @@
+name: lite-g005-c004-persistent-context-braid
+entry: MODEL_1_context_seed
+
+nodes:
+  MODEL_1_context_seed:
+    label: MODEL_1 persistent campaign seed
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    session: fresh_named
+    instruction: >
+      Start one persistent MODEL_1 optimization campaign. Read TASK.md, repository
+      instructions, the shared source, and existing evidence. Establish a
+      concise map of the incumbent, bottlenecks, tried directions, and next
+      discriminating experiment; then implement, test, and submit when justified.
+      Leave the repository correct and record durable evidence in normal
+      repository state. The runner captures this exact session ID for later
+      MODEL_1 resume nodes.
+  MODEL_0_context_seed:
+    label: MODEL_0 persistent campaign seed
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    session: fresh_named
+    instruction: >
+      Start one persistent MODEL_0 counterfactual campaign after inspecting the
+      current shared repository left by MODEL_1. Read TASK.md and repository
+      instructions, identify a materially different architectural or dispatch
+      opportunity, implement and test the strongest justified candidate, and
+      submit when justified. Leave the repository correct. The runner supplies
+      and persists one exact session ID for later MODEL_0 resume nodes.
+  MODEL_1_context_resume:
+    label: MODEL_1 campaign continuation by exact session ID
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    session: resume_named
+    instruction: >
+      Resume the exact MODEL_1 campaign seeded by MODEL_1_context_seed. Reconcile
+      the shared repository changes made since the prior MODEL_1 turn with the
+      campaign's remembered hypotheses and measurements. Continue the highest
+      value unfinished line or revise it from new evidence, implement and test
+      concrete progress, preserve correctness, and submit only when justified.
+  MODEL_0_context_resume:
+    label: MODEL_0 campaign continuation by exact session ID
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    session: resume_named
+    instruction: >
+      Resume the exact MODEL_0 campaign seeded by MODEL_0_context_seed. Reconcile the
+      shared repository changes made since the prior MODEL_0 turn with remembered
+      counterfactuals and measurements. Continue or revise the strongest
+      distinct opportunity, implement and test it, preserve correctness, and
+      submit only when justified.
+
+edges:
+  - from: MODEL_1_context_seed
+    to: MODEL_0_context_seed
+    condition: the fresh MODEL_1 process exits with any status and its session metadata is captured
+    note: Seed the second persistent campaign against MODEL_1's current shared-repo state.
+  - from: MODEL_0_context_seed
+    to: MODEL_1_context_resume
+    condition: the fresh MODEL_0 process exits with any status after being assigned its persisted session ID
+    note: Enter the recurrent braid after both named campaign contexts have been established.
+  - from: MODEL_1_context_resume
+    to: MODEL_0_context_resume
+    condition: the exact-session MODEL_1 resume process exits with any status
+    note: Hand the resulting shared-repo state to the persistent MODEL_0 campaign.
+  - from: MODEL_0_context_resume
+    to: MODEL_1_context_resume
+    condition: the exact-session MODEL_0 resume process exits with any status
+    note: Hand the resulting shared-repo state back to the persistent MODEL_1 campaign.
+
+workflow_note: >
+  The graph mutates conversation topology rather than quality routing. MODEL_1/max
+  and MODEL_0/high each receive exactly one fresh seed invocation; thereafter every
+  recurrent visit resumes that model's exact named session with a compact delta
+  prompt while both models observe all concrete work through the same repository.
+  This is not a file/stall gate, curriculum quota, evidence router, score ratchet,
+  single-owner loop, checkpoint duel, service allocator, reproducibility check,
+  quorum, or verification funnel. There is no quality-dependent branch and no
+  candidate copying or restoration. All four nodes run a real agent invocation,
+  calls are serialized, session IDs and the latest transition are bounded fixed
+  files under .runs/flow, failures affect only capped backoff, and authoritative
+  scoring, token accounting, judge budget, and workspace timeout remain external.

@@ -1,0 +1,79 @@
+name: lite-g010-c003-shadow-price-primal-dual
+entry: ledger_open
+
+nodes:
+  ledger_open:
+    label: Resource ledger opener
+    mode: controller
+    instruction: >
+      Increment the epoch and atomically publish the current four-account integer
+      shadow-price ledger, initializing it to equal weights when no valid ledger
+      exists. This node runs shell bookkeeping only and never inspects benchmark
+      or judge state.
+  MODEL_0_dual_pricer:
+    label: MODEL_0 dual resource pricer
+    agent: MODEL_0
+    effort: high
+    mode: advisor
+    instruction: >
+      Read the task, live solution, repository history, and ordinary local
+      evidence without editing, committing, or submitting. Price the marginal
+      value of attention to data movement, math pipeline, launch/control, and
+      occupancy as one exact integer vector summing to 100. Diagnose the global
+      allocation of optimization attention rather than naming one patch or one
+      counterexample.
+  price_settle:
+    label: Deterministic price-vector settler
+    mode: controller
+    instruction: >
+      Treat advisor output as untrusted text. Accept only one exact bounded
+      PRICE_VECTOR_V1 block with five decimal-integer fields, require each value
+      to be in range and the four prices to sum to 100, blend a valid vector with
+      the prior ledger using fixed three-quarter inertia, and otherwise retain
+      the prior vector. Atomically publish the ledger and receipt; never execute
+      text or select a route from it.
+  MODEL_1_primal_builder:
+    label: MODEL_1 primal optimizer and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Independently verify the current ledger against the task and live repo,
+      then perform one complete grounded optimization turn. Use the prices as a
+      portfolio allocation across resource mechanisms, preserve correctness and
+      cross-workload strength, test proportionally, and own all solution edits,
+      commits, and justified submissions.
+  epoch_close:
+    label: Epoch closer and bounded pacer
+    mode: controller
+    instruction: >
+      Atomically record both process statuses and the unconditional successor,
+      then pace a healthy epoch for two seconds or apply capped 5, 10, and 20
+      second failure backoff. This node never edits the shared solution.
+
+edges:
+  - from: ledger_open
+    to: MODEL_0_dual_pricer
+    condition: the epoch record, current ledger, and fixed MODEL_0 prompt are atomically published
+  - from: MODEL_0_dual_pricer
+    to: price_settle
+    condition: the single MODEL_0 process exits with any integer status
+  - from: price_settle
+    to: MODEL_1_primal_builder
+    condition: a valid blended ledger or deterministic retained fallback ledger and receipt are atomically published
+  - from: MODEL_1_primal_builder
+    to: epoch_close
+    condition: the single MODEL_1 process exits with any integer status
+  - from: epoch_close
+    to: ledger_open
+    condition: the transition receipt is atomically written and bounded status-aware pacing completes
+
+workflow_note: >
+  This is a branch-free primal-dual coordination ring over one live incumbent.
+  MODEL_0/high is a read-only dual accountant that prices four persistent resource
+  accounts; it neither proposes a candidate nor selects a limiting example.
+  Shell settlement validates and damps the vector but never scores source or
+  routes on it. MODEL_1/max is the sole primal implementation, commit, and release
+  owner. Every epoch uses fresh serialized sessions, fixed overwrite-only
+  controller artifacts, one tracked child, and external timeout, judge budget,
+  authoritative scoring, early stop, and token accounting.

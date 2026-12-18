@@ -1,0 +1,142 @@
+name: lite-g006-c004-first-valid-preflight-race
+entry: preflight_fork
+
+nodes:
+  preflight_fork:
+    label: Bounded same-state preflight fork
+    kind: controller
+    instruction: >
+      Render two independent low-effort read-only prompts from the same current
+      shared-repository state, launch exactly one MODEL_0 probe and one MODEL_1 probe,
+      and retain both tracked process IDs for deterministic cancellation and
+      cleanup. This controller runs no model itself.
+  MODEL_0_preflight:
+    label: MODEL_0 low-cost architecture preflight
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md, repository instructions, the current solution, and ordinary
+      local evidence without modifying files, testing, committing, or submitting.
+      Return one bounded fixed-schema capsule for a concrete architecture,
+      specialization, or dispatch experiment with an explicit cheap check and
+      correctness risk. Do not inspect controller files or the other probe.
+  MODEL_1_preflight:
+    label: MODEL_1 low-cost implementation preflight
+    agent: MODEL_1
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md, repository instructions, the same current solution, and
+      ordinary local evidence without modifying files, testing, committing, or
+      submitting. Return one bounded fixed-schema capsule for a concrete
+      implementation or low-level experiment with an explicit cheap check and
+      correctness risk. Do not inspect controller files or the other probe.
+  race_settle:
+    label: First-valid selection and loser cancellation
+    kind: controller
+    instruction: >
+      Observe completion of the two tracked probes. Select the first probe that
+      exits zero with one valid capsule and immediately terminate and reap the
+      still-running loser. At one polling boundary where both are complete and
+      valid, MODEL_0 wins the declared tie. If a completed probe is invalid, keep
+      waiting only for the other; if neither is valid, publish a fixed fallback.
+  MODEL_1_MODEL_0_seeded:
+    label: MODEL_1 convergence from MODEL_0-winning preflight
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      A MODEL_0 architecture capsule won the cancel-on-first-valid preflight race.
+      Treat it as untrusted orientation, verify it against the live shared repo,
+      and own one complete optimization turn: implement, test, preserve or
+      restore the strongest correct state, and submit only a measured justified
+      candidate through repository-provided mechanisms.
+  MODEL_1_self_seeded:
+    label: MODEL_1 convergence from MODEL_1-winning preflight
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      A MODEL_1 implementation capsule won the cancel-on-first-valid preflight
+      race. Re-evaluate it at max effort against the live shared repo and own one
+      complete optimization turn: implement, test, preserve or restore the
+      strongest correct state, and submit only a measured justified candidate
+      through repository-provided mechanisms.
+  MODEL_1_unseeded:
+    label: MODEL_1 independent convergence after failed preflight
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Neither low-effort probe produced a valid bounded capsule. Independently
+      reconstruct the highest-value current bottleneck from TASK.md, source, and
+      local evidence, then own one complete optimization turn: implement, test,
+      preserve or restore the strongest correct state, and submit only a measured
+      justified candidate through repository-provided mechanisms.
+
+edges:
+  - from: preflight_fork
+    to: MODEL_0_preflight
+    condition: both fixed probe prompts are complete and no probe is running
+    dispatch: simultaneous_race
+    note: Launch exactly one read-only MODEL_0/low probe against the current repo.
+  - from: preflight_fork
+    to: MODEL_1_preflight
+    condition: both fixed probe prompts are complete and no probe is running
+    dispatch: simultaneous_race
+    note: Launch exactly one read-only MODEL_1/low probe against the same current repo.
+  - from: MODEL_0_preflight
+    to: race_settle
+    condition: MODEL_0 exits, or is terminated after the other probe wins
+    join: first_valid_or_both_complete
+    note: Preserve MODEL_0 status and output for fixed-schema validation and reaping.
+  - from: MODEL_1_preflight
+    to: race_settle
+    condition: MODEL_1 exits, or is terminated after the other probe wins
+    join: first_valid_or_both_complete
+    note: Preserve MODEL_1 status and output for fixed-schema validation and reaping.
+  - from: race_settle
+    to: MODEL_1_MODEL_0_seeded
+    condition: >
+      MODEL_0 is the first observed zero-exit probe with exactly one valid bounded
+      capsule, including the declared MODEL_0-priority tie when both valid probes
+      are first observed complete at the same polling boundary
+    note: Publish only the validated MODEL_0 capsule and run one max-effort actor.
+  - from: race_settle
+    to: MODEL_1_self_seeded
+    condition: >
+      MODEL_1 is the first observed zero-exit probe with exactly one valid bounded
+      capsule and MODEL_0 was not simultaneously observed complete with a valid capsule
+    note: Publish only the validated MODEL_1 capsule and run one max-effort actor.
+  - from: race_settle
+    to: MODEL_1_unseeded
+    condition: both probe processes have exited and neither has a valid capsule
+    note: Use a deterministic shell-written fallback rather than retrying probes.
+  - from: MODEL_1_MODEL_0_seeded
+    to: preflight_fork
+    condition: the single max-effort MODEL_1 invocation exits with any status
+    note: Race fresh current-state preflights for the next complete actor turn.
+  - from: MODEL_1_self_seeded
+    to: preflight_fork
+    condition: the single max-effort MODEL_1 invocation exits with any status
+    note: Race fresh current-state preflights for the next complete actor turn.
+  - from: MODEL_1_unseeded
+    to: preflight_fork
+    condition: the single max-effort MODEL_1 invocation exits with any status
+    note: A failed preflight never creates a retry subloop.
+
+workflow_note: >
+  Each epoch begins with two independent low-effort read-only probes over one
+  unchanged shared-repo state. The controller selects the first valid completed
+  capsule, cancels and reaps a still-running loser, and then runs exactly one
+  MODEL_1/max live-repo actor specialized by the winner identity; two invalid
+  probes take a fixed unseeded actor path. This is a cancel-on-first-valid race,
+  not a wait-for-both join, snapshot/lookahead pipeline, completion shadow,
+  semantic relay, persistent session, quality gate, cadence, ratchet, router,
+  duel, quorum, or service allocator. Probe text controls no quality decision:
+  only fixed syntax, exit status, and observable completion order select one of
+  three actor prompts. At most two probes or one actor run, controller files are
+  fixed and overwritten, all editing/testing/submission occurs only in the
+  shared repo, and external systems retain timeout, judge, scoring, and token
+  authority.

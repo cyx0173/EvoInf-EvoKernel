@@ -1,0 +1,65 @@
+name: lite-g005-p002-completion-shadow-pipeline
+entry: MODEL_0_shadow_prefetch
+
+nodes:
+  MODEL_0_shadow_prefetch:
+    label: MODEL_0 asynchronous counterfactual shadow
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      From the shared cell repository, read TASK.md and inspect the current
+      implementation and ordinary local evidence without editing files, running
+      tests, committing, or submitting. Produce a compact counterfactual analysis
+      for a future MODEL_1 turn: identify one limiting assumption, one materially
+      different optimization experiment, expected workload effects, and the
+      cheapest discriminating checks. This invocation is a speculative shadow;
+      it may overlap one or more MODEL_1 owner turns and its output is useful only
+      after a successful process exit.
+  MODEL_1_incumbent_owner:
+    label: MODEL_1 nonblocking incumbent owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, inspect the live shared repository and ordinary local
+      evidence, and perform one complete end-to-end optimization turn. Preserve
+      or restore the strongest correct incumbent, select and implement one
+      high-leverage experiment, test across relevant correctness and workload
+      boundaries, and submit only a measured correctness-supported candidate.
+      Treat the latest completed shadow advice, if any, as stale advisory input:
+      independently validate it and ignore it when current evidence disagrees.
+
+edges:
+  - from: MODEL_0_shadow_prefetch
+    to: MODEL_1_incumbent_owner
+    condition: the shell has started exactly one MODEL_0 child and recorded its PID
+    note: MODEL_1 starts immediately; it does not wait for speculative advice.
+  - from: MODEL_1_incumbent_owner
+    to: MODEL_0_shadow_prefetch
+    condition: >
+      after the MODEL_1 process exits, the tracked MODEL_0 child is observably no
+      longer running (including success, failure, or launch failure)
+    note: >
+      Reap the child; atomically publish a nonempty exit-zero response, otherwise
+      retain the prior advice, then launch a fresh shadow from the new incumbent.
+  - from: MODEL_1_incumbent_owner
+    to: MODEL_1_incumbent_owner
+    condition: >
+      after the MODEL_1 process exits, the tracked MODEL_0 child is observably still
+      running
+    note: >
+      Keep the same bounded shadow alive and execute another full MODEL_1 owner
+      invocation without waiting; this self-edge always performs real agent work.
+
+workflow_note: >
+  This is a bounded asynchronous pipeline with at most one MODEL_0 child and one
+  MODEL_1 child. MODEL_0/low performs read-only counterfactual prefetch while
+  MODEL_1/max exclusively edits, tests, commits, and submits in the shared repo.
+  MODEL_1 consumes only the latest previously completed advice, so it never blocks
+  on coordination. At each MODEL_1 completion boundary, a deterministic process
+  liveness check either harvests and refreshes the shadow or leaves it running
+  across another complete MODEL_1 turn. Advice publication is atomic, capped to a
+  fixed size, and never controls candidate acceptance or submission. CLI failures
+  use bounded 2/5/10/20-second pacing; workspace timeout and judge budget remain
+  external.

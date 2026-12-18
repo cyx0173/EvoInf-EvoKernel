@@ -1,0 +1,61 @@
+name: lite-g009-c001-lineage-recombination-loop
+entry: lineage_inventory
+
+nodes:
+  lineage_inventory:
+    label: Bounded Git-lineage inventory
+    type: controller
+    mode: controller
+    instruction: >
+      Overwrite one compact inventory of the current first-parent solution
+      ancestry: at most twelve commit IDs, tree IDs, parents, subjects, and
+      solution path statuses. Launch no model, inspect no benchmark or judge
+      state, copy no source, and never select or restore an ancestor.
+  MODEL_0_lineage_recombiner:
+    label: MODEL_0 lineage-mechanism recombiner
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Work on the only live shared incumbent. Use the bounded inventory and
+      read-only Git inspection to find one useful mechanism or invariant from
+      solution ancestry that the current implementation lost, then adapt it to
+      the current design rather than reverting or copying an old candidate.
+      Implement and test one coherent recombination. Do not commit or submit.
+  MODEL_1_incumbent_hardener:
+    label: MODEL_1 incumbent hardener and release owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Inspect the exact live state left by MODEL_0 and its relationship to current
+      ancestry. Validate, repair, simplify, or amplify the recombined mechanism,
+      continue one high-value optimization, and leave one coherent incumbent.
+      Commit or submit only when repository-provided evidence justifies it;
+      this is the sole release node.
+
+edges:
+  - from: lineage_inventory
+    to: MODEL_0_lineage_recombiner
+    condition: the fixed bounded ancestry inventory and MODEL_0 prompt are atomically overwritten
+    note: The inventory exposes search memory but never chooses source or a route.
+  - from: MODEL_0_lineage_recombiner
+    to: MODEL_1_incumbent_hardener
+    condition: the single MODEL_0 process exits with any status and bounded status-aware pacing completes
+    note: MODEL_1 receives the exact one live repository, including any coherent partial work.
+  - from: MODEL_1_incumbent_hardener
+    to: lineage_inventory
+    condition: the single MODEL_1 process exits with any status and bounded status-aware pacing completes
+    note: Reinventory the resulting first-parent lineage before the next recombination turn.
+
+workflow_note: >
+  This serialized loop treats Git ancestry as bounded search memory, not as a
+  candidate portfolio. A shell controller publishes metadata for at most twelve
+  first-parent solution commits without checking quality or changing source.
+  MODEL_0/high may inspect an ancestor read-only and transplant one idea into the
+  sole live incumbent, but may not checkout, reset, revert, cherry-pick, copy a
+  candidate, commit, or submit. MODEL_1/max then owns convergence and release.
+  There is no branch, rollback, admission gate, source-size pressure, deadline,
+  lease, score feedback, model-output ballot, concurrency, or resumed session.
+  Exactly one model process is active; fixed controller artifacts are overwritten;
+  external systems retain timeout, judge budget, scoring, early stop, and tokens.

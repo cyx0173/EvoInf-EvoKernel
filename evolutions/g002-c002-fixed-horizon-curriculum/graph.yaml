@@ -1,0 +1,83 @@
+name: lite-g002-p002-fixed-horizon-curriculum
+entry: MODEL_0_architect
+
+nodes:
+  MODEL_0_architect:
+    label: MODEL_0 architecture owner
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md, the current shared-repo solution, available local evidence,
+      and the previous retrospective when present. Choose one high-leverage
+      architecture or specialization direction for the next macrocycle. Make a
+      concrete implementation, test it with repository-provided commands, and
+      submit only when evidence justifies it. Preserve the strongest correct
+      existing state rather than restarting the task.
+  MODEL_1_integrator:
+    label: MODEL_1 deep integrator
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Take ownership of the architecture left by MODEL_0. Inspect the diff and
+      evidence, repair correctness and coverage problems, integrate the idea
+      with the strongest existing solution, measure it, and submit a correct
+      improvement when justified. Establish one coherent implementation line
+      for the fixed refinement horizon that follows.
+  MODEL_1_refiner:
+    label: MODEL_1 role-indexed refiner
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Perform the numbered refinement pass supplied by the controller on the
+      same implementation line. Pass 1 emphasizes correctness boundaries and
+      workload coverage; pass 2 emphasizes data movement and memory behavior;
+      pass 3 emphasizes scheduling, specialization, and removal of overhead.
+      Implement and test concrete improvements, retain the best correct state,
+      and submit only on evidence. This self-loop always executes a full agent
+      turn and is bounded to exactly three passes per macrocycle.
+  MODEL_0_retrospective:
+    label: MODEL_0 cheap read-only retrospective
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Inspect TASK.md, the resulting solution, diff, and local evidence without
+      editing, testing, or submitting. Write a concise retrospective identifying
+      what was tried, what remains limiting, and one materially different next
+      architecture direction. The controller saves this response for the next
+      MODEL_0 architecture turn; it does not choose a branch.
+
+edges:
+  - from: MODEL_0_architect
+    to: MODEL_1_integrator
+    condition: the MODEL_0 process exits, with either zero or nonzero status
+    note: hand the shared state to the deep integrator after one architecture turn
+  - from: MODEL_1_integrator
+    to: MODEL_1_refiner
+    condition: the MODEL_1 process exits, with either zero or nonzero status; controller sets refinement_pass=1
+    note: begin the fixed three-pass exploitation horizon
+  - from: MODEL_1_refiner
+    to: MODEL_1_refiner
+    condition: completed refinement_pass is 1 or 2; controller increments it by one
+    note: execute another full, differently indexed refinement turn
+  - from: MODEL_1_refiner
+    to: MODEL_0_retrospective
+    condition: completed refinement_pass is exactly 3
+    note: close the bounded exploitation horizon with a cheap independent review
+  - from: MODEL_0_retrospective
+    to: MODEL_0_architect
+    condition: the MODEL_0 process exits, with either zero or nonzero status
+    note: begin a new macrocycle using any saved retrospective
+
+workflow_note: >
+  This serialized workflow uses a deterministic six-invocation macrocycle:
+  MODEL_0/high architecture, MODEL_1/max integration, exactly three MODEL_1/high
+  refinements with fixed complementary emphases, and MODEL_0/low retrospective.
+  Unlike generation-1 variants, it never routes on solution fingerprints,
+  stalls, or an agent ballot. The only branch is the observable integer
+  refinement counter, so the real-work self-loop is bounded. Each process runs
+  alone in the shared cell repo; failures change only a capped backoff delay,
+  not the curriculum. Workspace timeout and judge budget remain external.

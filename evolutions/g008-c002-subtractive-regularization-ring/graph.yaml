@@ -1,0 +1,65 @@
+name: lite-g008-c002-subtractive-regularization-ring
+entry: simplification_census
+
+nodes:
+  simplification_census:
+    label: Subtractive epoch census
+    type: controller
+    mode: controller
+    instruction: >
+      Count regular solution files, bytes, and nonblank lines, then atomically
+      write the fixed MODEL_0 prompt. This node launches no model and does not
+      inspect benchmark, judge, harness, ledger, or session-token state.
+  MODEL_0_subtractor:
+    label: MODEL_0 subtractive simplifier
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Work in the one live shared repository. Perform one bounded subtractive
+      simplification turn: remove dead or redundant specializations, collapse
+      duplicated dispatch or machinery, and test the smaller coherent solution.
+      Do not add a competing implementation, create a candidate copy, commit,
+      or submit. If no safe subtraction exists, leave the solution unchanged.
+  ablation_receipt:
+    label: Ablation census receipt
+    type: controller
+    mode: controller
+    instruction: >
+      Recount the live solution and write an auditable subtractive, unchanged,
+      or expansive receipt from integer file, byte, and nonblank-line totals.
+      The classification is observational only: every result takes the same
+      edge and no source is restored, selected, leased, or copied.
+  MODEL_1_compounder:
+    label: MODEL_1 constructive compounder
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Own the live incumbent after simplification. Preserve useful reductions,
+      rebuild only measured specialization that earns its complexity, implement
+      and test a coherent optimization, and be the sole committer and submitter.
+
+edges:
+  - from: simplification_census
+    to: MODEL_0_subtractor
+    condition: the pre-turn census and fixed MODEL_0 prompt are atomically written
+  - from: MODEL_0_subtractor
+    to: ablation_receipt
+    condition: the single MODEL_0 process exits with any status
+  - from: ablation_receipt
+    to: MODEL_1_compounder
+    condition: the post-turn census, observational receipt, and fixed MODEL_1 prompt are atomically written
+  - from: MODEL_1_compounder
+    to: simplification_census
+    condition: the single MODEL_1 process exits with any status and bounded status-aware pacing completes
+
+workflow_note: >
+  This is a branch-free destructive-constructive regularization ring over one
+  live solution, not a candidate tournament or quality router. MODEL_0/high spends
+  its turn only simplifying the incumbent and has no release authority. A
+  zero-token shell receipt measures whether the intended subtraction occurred
+  but never gates or rolls back it. MODEL_1/max then compounds from the simplified
+  state and alone may commit or submit. Exactly one model process or one bounded
+  pause is active. All scoring, token accounting, timeout, and judge-budget
+  control remain external.

@@ -1,0 +1,57 @@
+name: lite-g008-c005-subtractive-rebuild-oscillator
+entry: MODEL_1_invariant_stripper
+
+nodes:
+  MODEL_1_invariant_stripper:
+    label: MODEL_1 invariant stripper
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the live shared solution, and
+      ordinary local evidence. Begin from the strongest correct incumbent and
+      spend one complete turn on subtractive optimization: expose the minimal
+      invariants actually required by the workload, merge redundant paths,
+      remove unjustified abstraction or dispatch, and simplify data movement or
+      scheduling before considering a narrowly necessary replacement. Test the
+      resulting live solution proportionally and restore any simplification
+      that loses correctness or measured performance. Do not commit or submit;
+      leave one coherent executable incumbent, not a second candidate, for the
+      reconstruction owner.
+  MODEL_0_specialization_rebuilder:
+    label: MODEL_0 specialization rebuilder and release owner
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, and the coherent live solution
+      left by MODEL_1. Treat its exposed invariants as a clean foundation, then
+      spend one complete turn rebuilding only high-value specialization,
+      dispatch, layout, or scheduling mechanisms justified across required
+      shapes. Test thoroughly, preserve or restore the strongest correct state,
+      remove experiments that do not pay for their complexity, and commit or
+      submit only a correctness-supported measured candidate through existing
+      repository mechanisms. MODEL_0 is the sole release owner.
+
+edges:
+  - from: MODEL_1_invariant_stripper
+    to: MODEL_0_specialization_rebuilder
+    condition: the single MODEL_1 process exits with any status and bounded status-aware pacing completes
+    note: Hand the exact live repository state to the constructive release owner.
+  - from: MODEL_0_specialization_rebuilder
+    to: MODEL_1_invariant_stripper
+    condition: the single MODEL_0 process exits with any status and bounded status-aware pacing completes
+    note: Begin another subtractive pass over the exact retained incumbent.
+
+workflow_note: >
+  This serialized two-node oscillator deliberately reverses the parent's
+  comparative roles and alternates source-level contraction with reconstruction.
+  MODEL_1/max is a no-release subtractive owner: it must first simplify the live
+  incumbent and expose its essential invariants while retaining the strongest
+  supported behavior. MODEL_0/max is the sole release owner: it rebuilds only
+  evidence-backed specialization on that foundation, validates it, and may
+  commit or submit. There is one live shared solution and no controller-selected
+  candidate, route, effort, or handoff artifact. Calls are fresh, max effort,
+  serialized, and branch-free; exactly one child is tracked, output files are
+  overwritten, failure backoff is capped, and external controllers retain
+  workspace timeout, judge budget, authoritative scoring, and token accounting.

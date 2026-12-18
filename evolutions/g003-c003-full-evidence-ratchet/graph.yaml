@@ -1,0 +1,81 @@
+name: lite-g003-c003-full-evidence-ratchet
+entry: MODEL_1_trial
+
+nodes:
+  MODEL_1_trial:
+    label: MODEL_1 measured trial owner
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the shared cell repository, including the current
+      solution, valid local full-benchmark history, profiles, and prior node
+      evidence. Own one coherent optimization trial. Implement under solution/,
+      use the existing fast check while iterating, and finish with a clean full
+      benchmark when the candidate is credible. Do not submit; the release node
+      owns judge use. Preserve or restore the strongest correct state.
+  MODEL_0_release_audit:
+    label: MODEL_0 evidence-triggered release auditor
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      A deterministic controller observed a newly appended clean full benchmark
+      with every workload passing and advisory geomean strictly above its prior
+      local best. Audit the exact candidate and its weakest workload regimes,
+      repair only demonstrated correctness or integration risks, rerun required
+      repository checks after any edit, and submit a measured correct candidate
+      through the existing repository command. Preserve the proven candidate if
+      no repair is needed; do not begin an unrelated architecture search.
+  MODEL_0_profile_reframe:
+    label: MODEL_0 failed-trial profiler and reframer
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      The preceding MODEL_1 trial did not produce a new clean all-workload full
+      benchmark above the controller's advisory ratchet, or its process failed.
+      Diagnose the concrete blocker from source, benchmark history, and existing
+      NCU or IKET evidence. Use repository-provided profiling when it will
+      discriminate hypotheses, then implement one materially different
+      architecture or workload-specialization experiment under solution/ and
+      test it locally. Do not submit; leave evidence and the strongest correct
+      state for the next MODEL_1 trial.
+
+edges:
+  - from: MODEL_1_trial
+    to: MODEL_0_release_audit
+    condition: >
+      MODEL_1_trial exits zero and, among benchmark.csv rows appended during that
+      invocation, at least one has mode=full, git_dirty=False,
+      workloads_passed=workloads_total>0, and geomean_speedup strictly greater
+      than the controller's pre-invocation best valid full geomean
+    note: Allocate release and judge attention only to a measured local ratchet.
+  - from: MODEL_1_trial
+    to: MODEL_0_profile_reframe
+    condition: >
+      deterministic complement of the release condition, including process
+      failure, no newly appended full row, dirty or incomplete rows, or no
+      strict geomean improvement
+    note: Replace unproductive continuation with a deep cross-model reframe.
+  - from: MODEL_0_release_audit
+    to: MODEL_1_trial
+    condition: the single release-audit invocation exits, with any exit status
+    note: Refresh the advisory ratchet from valid full rows and begin a new trial.
+  - from: MODEL_0_profile_reframe
+    to: MODEL_1_trial
+    condition: the single profile-reframe invocation exits, with any exit status
+    note: Refresh the advisory ratchet and give the reframed shared state to MODEL_1.
+
+workflow_note: >
+  This serialized three-node workflow spends MODEL_1/high on focused trials and
+  uses actual clean full-workload benchmark outcomes as a deterministic local
+  evidence ratchet. A strict new ratchet point earns MODEL_0/high release auditing
+  and possible submission; every complementary outcome earns one MODEL_0/max
+  profiling and architecture reframe. Unlike generation-1 routes, it never
+  treats file churn, exit success alone, or a model ballot as progress. Unlike
+  generation-2 designs, it has no fixed curriculum, horizon, quota, cadence,
+  one-shot prior, or dual-hypothesis join. Local evidence controls only the flow;
+  authoritative scoring, timeout, and judge budget remain external. One child
+  runs at a time, failure pacing is bounded, and runtime artifacts use fixed
+  paths under .runs/flow.

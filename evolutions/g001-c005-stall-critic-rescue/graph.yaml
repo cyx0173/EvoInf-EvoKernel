@@ -1,0 +1,62 @@
+name: lite-g001-p005-progress-gated-rescue
+entry: MODEL_1_sustain
+
+nodes:
+  MODEL_1_sustain:
+    label: MODEL_1 sustained optimizer
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and the shared repository, preserve the strongest correct
+      solution, and implement, test, and submit one evidence-driven optimization.
+      Edit only solution/. If no worthwhile solution change can be made, leave
+      solution/ unchanged so the deterministic stall gate requests critique.
+  MODEL_0_stall_critic:
+    label: MODEL_0 low-cost stall critic
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md, the shared repository, and existing test evidence without
+      modifying the repository. Diagnose the current stall and emit one concise,
+      actionable alternative for the rescue actor; do not test or submit.
+  MODEL_1_rescue:
+    label: MODEL_1 max-effort rescue actor
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, the shared repository, and the latest MODEL_0 stall diagnosis.
+      Independently verify the diagnosis, then implement, test, and submit the
+      strongest justified rescue optimization. Edit only solution/.
+
+edges:
+  - from: MODEL_1_sustain
+    to: MODEL_1_sustain
+    condition: >
+      The MODEL_1 process exits zero and the SHA-256 fingerprint of regular files
+      under solution/ differs from its pre-node fingerprint.
+    note: Continue the cheaper high-effort actor while it produces solution changes.
+  - from: MODEL_1_sustain
+    to: MODEL_0_stall_critic
+    condition: >
+      The MODEL_1 process exits nonzero or the SHA-256 fingerprint of regular files
+      under solution/ is unchanged.
+    note: A deterministic failure-or-stall gate requests a fresh diagnosis.
+  - from: MODEL_0_stall_critic
+    to: MODEL_1_rescue
+    condition: The MODEL_0 process exits, whether successfully or not.
+    note: Persist any available advice and hand it to the max-effort rescue actor.
+  - from: MODEL_1_rescue
+    to: MODEL_1_sustain
+    condition: The MODEL_1 rescue process exits, whether successfully or not.
+    note: Return to the token-cheaper sustained optimization path.
+
+workflow_note: >
+  A single agent process runs at a time in the shared cell repository. MODEL_1/high
+  owns the progress fast path. Only an observable solution-content stall or
+  process failure invokes MODEL_0/low as a read-only critic, followed once by a
+  MODEL_1/max rescue. The loop uses a one-to-sixteen-second bounded backoff, and
+  the external workspace controller remains responsible for timeout and judge
+  budget termination.

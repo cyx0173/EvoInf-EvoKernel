@@ -1,0 +1,90 @@
+name: lite-g008-r001-coherence-admission-valve
+entry: MODEL_0_commit_owner
+
+nodes:
+  MODEL_0_commit_owner:
+    label: MODEL_0 atomic incumbent owner
+    agent: MODEL_0
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, and the live shared solution. Own one
+      complete optimization turn: identify a high-leverage mechanism, implement and
+      test it, and preserve correctness. If the result is genuinely ready, finish
+      the turn as a new clean commit and submit only when justified; otherwise leave
+      the most useful coherent work visible for closure. Do not manufacture an empty
+      commit merely to obtain the deep successor. The runner records HEAD before the
+      turn and makes the routing decision from Git state after process exit.
+  coherence_probe:
+    label: Commit-coherence admission probe
+    kind: controller
+    instruction: >
+      Read only local Git metadata after MODEL_0 exits and write an atomic receipt.
+      Classify SEALED exactly when MODEL_0 exited zero, HEAD advanced from the recorded
+      pre-turn commit without abandoning its ancestry, solution/ has no staged,
+      unstaged, or untracked entries, and no merge, rebase, cherry-pick, revert, or
+      bisect operation is open. Classify OPEN for the deterministic complement. Do
+      not inspect benchmark or judge evidence, scores, token use, model text, source
+      quality, or changed-path identity.
+  MODEL_1_sealed_amplifier:
+    label: MODEL_1 sealed-delta amplifier
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The preceding MODEL_0 turn produced a newly committed clean solution state.
+      Treat that commit as an auditable incumbent, independently inspect and test
+      its mechanism, then amplify, repair, or supersede it with one deep optimization
+      turn. Keep the live repository coherent, commit justified work, and submit only
+      a correctness-supported measured candidate through repository mechanisms.
+  MODEL_1_open_closer:
+    label: MODEL_1 open-custody closer
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding MODEL_0 turn did not satisfy the exact clean-new-commit admission
+      predicate. Inspect the actual live state and use one bounded closure turn to
+      finish, repair, simplify, or discard incomplete work while preserving the best
+      correct incumbent. Test proportionally, commit coherent justified work, and
+      submit only when supported. Do not spend the turn inventing an unrelated broad
+      rewrite unless closure reveals that it is necessary.
+
+edges:
+  - from: MODEL_0_commit_owner
+    to: coherence_probe
+    condition: MODEL_0 process exits with any integer status
+    note: The controller observes state only after the sole active model process exits.
+  - from: coherence_probe
+    to: MODEL_1_sealed_amplifier
+    condition: >
+      SEALED receipt: exit status is zero, HEAD differs from pre-turn HEAD,
+      pre-turn HEAD is an ancestor of post-turn HEAD, solution/ is Git-clean,
+      and no Git operation marker is open
+    note: Max-effort amplification is admitted only for an atomic committed handoff.
+  - from: coherence_probe
+    to: MODEL_1_open_closer
+    condition: deterministic complement of the SEALED predicate
+    note: Failures, no-op commits, rewritten ancestry, dirty solution state, and open Git operations all close here.
+  - from: MODEL_1_sealed_amplifier
+    to: MODEL_0_commit_owner
+    condition: MODEL_1 process exits with any integer status and bounded pacing completes
+    note: Begin a fresh ownership epoch from the live state left by MODEL_1.
+  - from: MODEL_1_open_closer
+    to: MODEL_0_commit_owner
+    condition: MODEL_1 process exits with any integer status and bounded pacing completes
+    note: Closure rejoins the same fresh ownership epoch without a hidden route.
+
+workflow_note: >
+  This serialized workflow treats repository custody, not candidate quality, as the
+  admission signal for expensive cross-model continuation. MODEL_0/max owns a complete
+  optimization turn. A shell probe then uses one closed predicate over exit status,
+  commit ancestry, solution worktree cleanliness, and Git-operation markers. A new
+  clean descendant commit receives MODEL_1/max amplification; the exact complement
+  receives MODEL_1/high closure. Both paths return to MODEL_0. The controller never
+  compares source contents, changed paths, scores, test values, durations, tokens,
+  model claims, ballots, candidate copies, or feedback events. It does not restore,
+  lease, hide, select, or mutate solution state. Exactly one agent invocation runs
+  at a time, controller artifacts are fixed and overwritten, failures use bounded
+  backoff, and workspace timeout, judge budget, early stop, token accounting, and
+  authoritative evaluation remain external.

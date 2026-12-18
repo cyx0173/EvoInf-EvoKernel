@@ -1,0 +1,67 @@
+name: lite-g004-c003-elapsed-engagement-allocator
+entry: MODEL_0_bounded_experiment
+
+nodes:
+  MODEL_0_bounded_experiment:
+    label: MODEL_0 bounded architecture experiment
+    agent: MODEL_0
+    effort: high
+    mode: actor
+    instruction: >
+      Read TASK.md and inspect the current shared cell repository and its local
+      evidence. Perform one coherent architecture or workload-specialization
+      experiment under solution/, test it with existing repository commands,
+      and preserve or restore the strongest correct state. Do not commit or
+      submit; leave integration and judge use to the following MODEL_1 node.
+  MODEL_1_deep_integration:
+    label: MODEL_1 max-effort engaged-candidate integrator
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      The preceding MODEL_0/high invocation exited successfully after at least 300
+      measured seconds. Treat duration only as an effort-allocation signal, then
+      independently audit the shared candidate. Integrate, repair, or replace
+      it as evidence requires; test correctness and performance; make one
+      high-value refinement; and commit or submit at most one justified correct
+      candidate through existing repository mechanisms.
+  MODEL_1_fast_reassessment:
+    label: MODEL_1 high-effort short-turn reassessor
+    agent: MODEL_1
+    effort: high
+    mode: actor
+    instruction: >
+      The preceding MODEL_0/high invocation failed or completed in under 300
+      measured seconds. Inspect the actual shared state rather than assuming it
+      is useful or broken. Perform one focused diagnosis, repair, or alternative
+      experiment, test it, and commit or submit at most one candidate only when
+      existing evidence supports correctness and judge use.
+
+edges:
+  - from: MODEL_0_bounded_experiment
+    to: MODEL_1_deep_integration
+    condition: MODEL_0 exits zero and its measured invocation duration is at least 300 whole seconds
+    note: Buy maximum integration effort only after an observably sustained successful exploration turn.
+  - from: MODEL_0_bounded_experiment
+    to: MODEL_1_fast_reassessment
+    condition: deterministic complement; MODEL_0 exits nonzero or its measured invocation duration is below 300 whole seconds
+    note: Use the cheaper reassessment path after a short or failed exploration turn.
+  - from: MODEL_1_deep_integration
+    to: MODEL_0_bounded_experiment
+    condition: the single MODEL_1 invocation exits, with any exit status
+    note: Begin a fresh bounded MODEL_0 experiment from the resulting shared state.
+  - from: MODEL_1_fast_reassessment
+    to: MODEL_0_bounded_experiment
+    condition: the single MODEL_1 invocation exits, with any exit status
+    note: Return the reassessed shared state to MODEL_0 after bounded status-aware pacing.
+
+workflow_note: >
+  One foreground agent runs at a time in the resolved shared repo. Every cycle
+  starts with MODEL_0/high. The shell measures only that process's monotonic elapsed
+  time: zero exit plus at least 300 seconds routes to MODEL_1/max deep integration;
+  the exact complement routes to MODEL_1/high reassessment. Either MODEL_1 node then
+  returns to MODEL_0. Duration is not treated as correctness or performance proof;
+  it only allocates reasoning effort without reading model prose, solution
+  fingerprints, benchmark scores, judge feedback, history, or counters. Runtime
+  files are fixed, failure pacing is bounded, and external controllers retain
+  workspace timeout, judge budget, token accounting, and authoritative scoring.

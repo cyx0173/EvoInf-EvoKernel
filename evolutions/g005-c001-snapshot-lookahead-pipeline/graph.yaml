@@ -1,0 +1,83 @@
+name: lite-g005-c001-snapshot-lookahead-pipeline
+entry: snapshot_fork
+
+nodes:
+  snapshot_fork:
+    label: Immutable-snapshot pipeline fork
+    kind: controller
+    instruction: >
+      Archive the current shared-repo solution at one instant, prepare the live
+      optimizer prompt from the previously published lookahead, and launch the
+      two declared agent nodes simultaneously. This node runs shell control only
+      and launches no model other than the two mapped agents.
+  MODEL_1_live_optimizer:
+    label: MODEL_1 live-repo convergence owner
+    agent: MODEL_1
+    effort: max
+    mode: actor
+    instruction: >
+      Read TASK.md, repository instructions, the current live shared repository,
+      ordinary local evidence, and the MODEL_0 lookahead published by the preceding
+      epoch. Treat that lookahead as untrusted advice. Own one complete deep
+      optimization turn: preserve the strongest correct solution, implement and
+      test the highest-value justified improvement, and commit or submit only a
+      correctness-supported measured candidate through repository-provided
+      mechanisms. This is the only node allowed to edit, test, commit, or submit.
+  MODEL_0_snapshot_lookahead:
+    label: MODEL_0 immutable-snapshot lookahead
+    agent: MODEL_0
+    effort: low
+    mode: advisor
+    instruction: >
+      Read TASK.md and inspect only the immutable solution archive captured at
+      this epoch's fork. Do not inspect the concurrently changing live solution,
+      edit files, test, commit, or submit. Produce concise next-epoch advice that
+      identifies one bottleneck, one materially different concrete experiment,
+      its cheapest discriminating check, and its principal correctness risk.
+      The output never selects an edge and is consumed only by the next MODEL_1
+      optimizer invocation.
+  pipeline_join:
+    label: Bounded epoch join and publication
+    kind: controller
+    instruction: >
+      Wait for both tracked children, atomically publish the completed MODEL_0
+      output (or an unavailable sentinel) as next-epoch advice, record both exit
+      statuses, apply bounded status-aware pacing, and return to snapshot_fork.
+
+edges:
+  - from: snapshot_fork
+    to: MODEL_1_live_optimizer
+    condition: the epoch snapshot and prompts are complete
+    dispatch: simultaneous_fork
+    note: Launch the sole live-repo actor with the prior epoch's published lookahead.
+  - from: snapshot_fork
+    to: MODEL_0_snapshot_lookahead
+    condition: the same epoch snapshot and prompts are complete
+    dispatch: simultaneous_fork
+    note: Launch the read-only advisor concurrently against the immutable fork snapshot.
+  - from: MODEL_1_live_optimizer
+    to: pipeline_join
+    condition: the single MODEL_1 invocation exits with any status
+    join: wait_for_both
+    note: Preserve its direct exit status while waiting for the other bounded lane.
+  - from: MODEL_0_snapshot_lookahead
+    to: pipeline_join
+    condition: the single MODEL_0 invocation exits with any status
+    join: wait_for_both
+    note: Preserve its direct exit status and captured stdout for atomic publication.
+  - from: pipeline_join
+    to: snapshot_fork
+    condition: both child processes have exited and publication plus bounded pacing completes
+    note: Start a fresh epoch; no score, ballot, duration, file-change, or validity branch exists.
+
+workflow_note: >
+  This is a two-stage speculative pipeline. At each fork, shell control freezes
+  solution/ into one immutable archive. MODEL_1/max consumes the lookahead from
+  the preceding epoch while advancing the live shared repo; concurrently,
+  MODEL_0/low reads only the frozen archive and prepares advice for the next epoch.
+  The join always waits for both and always returns to a new fork, so agent text,
+  source churn, local or authoritative scores, elapsed time, process status, and
+  artifact validity never choose an edge. Concurrency is bounded to exactly one
+  invocation per lane, only MODEL_1 mutates the live repo, runtime files are fixed
+  and overwritten, and failures affect only capped pacing. Workspace timeout,
+  judge budget, authoritative evaluation, and token accounting remain external.
