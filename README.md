@@ -89,7 +89,10 @@ See [submission and GPU scheduling](docs/submit_and_gpu.md) for the two paths.
 ## First run
 
 Use a Linux host with an NVIDIA GPU, Python 3.9+, Docker with Buildx and the
-NVIDIA Container Toolkit. The commands below use Git and
+NVIDIA Container Toolkit. (Other accelerators — e.g. Huawei Ascend 910C — use a
+vendor backend plugin instead of the NVIDIA images; see
+[Accelerator plugins and other hardware](#accelerator-plugins-and-other-hardware).)
+The commands below use Git and
 [`uv`](https://docs.astral.sh/uv/getting-started/installation/). You also need an
 API key for your model provider. Allow about 40 GB for images plus space for datasets
 and run artifacts. The [setup guide](docs/running.md) covers pip installation,
@@ -271,6 +274,66 @@ hiker op add ~/my_op
 
 Select the installed operator with `select: {operators: [Custom/my_op]}`.
 
+## Accelerator plugins and other hardware
+
+EvoKernel talks to hardware through an `AccelBackend` contract
+(`src/hiker/gpu_runner/accel/`). Adding a vendor does **not** require editing the
+core framework: fill in the JSON template, generate an external plugin `.py`, and
+drop it into a plugin directory.
+
+```bash
+cp src/hiker/gpu_runner/accel/backends/_template.json ~/mycard.json
+# fill name / vendor / cli / images / profilers / query / docker_device_args / ...
+hiker accel check ~/mycard.json
+hiker accel gen   ~/mycard.json -o ~/.config/hiker/accel.d/mycard.py
+export HIKER_ACCEL=mycard            # or let auto-detection find its CLI
+export HIKER_ACCEL_PLUGIN_DIR=~/.config/hiker/accel.d   # optional: any plugin dir
+```
+
+Plugin directories (`/etc/hiker/accel.d/`, `~/.config/hiker/accel.d/`,
+`HIKER_ACCEL_PLUGIN_DIR`) are scanned at startup; classes defined in them are
+auto-registered into `accel.BACKENDS` / `accel.BACKEND_CLASSES`, mounted read-only
+into the agent and exec containers, and exposed through `HIKER_ACCEL_PLUGIN_DIR`.
+
+**Container images** are not stored in the repository. The framework only knows
+their tags, which point at images in the host's Docker daemon:
+
+- `agent_image` — agent workspace container and `hiker gpu-run` dev containers
+  (Ascend example: `solx-agent-ascend:cann921-claude2.1.326`)
+- `eval_image` — seed / selftest / submit / official evaluation (Ascend example:
+  `solx-eval-ascend:vllm034-cann930`)
+
+They are configured, in order of precedence, by the backend plugin fields
+`agent_image` / `eval_image` (in JSON or the backend class), runtime env vars
+`HIKER_AGENT_IMAGE` / `HIKER_EVAL_IMAGE`, or the built-in backend defaults
+(`accel/backends/nvidia.py`, `accel/backends/ascend.py`). The framework never
+builds or pulls images; `docker images` must already show them. NVIDIA's are
+built by `infra/build.sh`; other vendors supply and tag their own. Both images
+must `exec "$@"` from their entrypoint (the agent workspace runs `sleep infinity`,
+dev containers run `bash -c <wrapper> ...`, and eval containers run
+`python3 <problem>/eval.py ...`).
+
+The Huawei Ascend 910C backend is a worked example: a fill-in JSON at
+`src/hiker/gpu_runner/accel/backends/_example_ascend.json` can be checked and
+generated into a plugin with `hiker accel check` / `hiker accel gen`. A task
+packaged in the standard custom-op format is selected with
+`select: {operators: [<Category>/<name>]}` and runs on the stock provider and
+evaluator; no vendor- or task-specific code is added to `src/`.
+
+Three documents cover this area — read the first two when adding a hardware
+vendor, the third when you also need to package or run a task:
+
+| Document | What it contains | When to read it |
+|---|---|---|
+| [Hardware backends](docs/hardware_backends.md) | The `AccelBackend` interface (fields and methods), built-in backends, detection order, and the registration checklist | You are implementing a vendor backend (the contract) |
+| [Hardware plugin guide](docs/hardware_plugin.md) | External plugin directories and startup loading, the JSON template → `hiker accel check` / `hiker accel gen` workflow, `skill_sources`, and real-hardware verification steps | You want to install a vendor plugin without editing the repository |
+| [Adaptation guide](docs/adaptation_guide.md) | End-to-end usage guide: (1) hardware layer, (2) agent and judger containers plus container-image configuration, (3) task standard — custom-op five files, `traces.jsonl` contract, metric, quick/full subsets, snapshots, custom-op mapping | You are porting hardware or packaging/running a task |
+
+The Huawei Ascend 910C setup is a worked example of all three layers: the vendor
+JSON at `src/hiker/gpu_runner/accel/backends/_example_ascend.json` -> generated
+plugin in a plugin directory, and tasks packaged in the standard custom-op format
+under `ops/<Category>/<name>/`.
+
 ## Documentation
 
 | Goal | Guide |
@@ -279,7 +342,8 @@ Select the installed operator with `select: {operators: [Custom/my_op]}`.
 | Select a flow, driver or budget | [Run configuration](docs/run_config.md) |
 | Debug a run | [Exit codes](docs/return_code.md) · [Pitfalls](docs/pitfalls.md) |
 | Understand host scheduling | [Design](DESIGN.md) · [Queues and GPUs](docs/submit_and_gpu.md) |
-| Explore hardware support | [Accelerator backends](docs/accelerators.md) |
+| Explore hardware support | [Hardware backends](docs/hardware_backends.md) · [Plugin guide](docs/hardware_plugin.md) |
+| Port to another vendor / package a task | [Adaptation guide](docs/adaptation_guide.md) |
 | Compare runs | [Experiment data](docs/benchmarks.md) · [Plotting tools](docs/running.md#tooling) |
 
 ## Contributing

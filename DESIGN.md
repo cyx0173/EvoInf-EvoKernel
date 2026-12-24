@@ -372,7 +372,7 @@ def gpu_run(cmd: list[str], *, cwd, timeout: int,
 ```
 
 Cards are listed and exposed through the accelerator layer
-(`gpu_runner/accel.py`, see [`docs/accelerators.md`](docs/accelerators.md)):
+(`gpu_runner/accel/`, see [`docs/hardware_backends.md`](docs/hardware_backends.md)):
 one backend per vendor (NVIDIA, Huawei Ascend, Hygon DCU, Moore Threads,
 MetaX) provides the card list, the model description and the docker flags that
 expose one card. Only NVIDIA is verified on hardware.

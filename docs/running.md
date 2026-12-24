@@ -6,7 +6,7 @@ host setup, monitoring, recovery and interpreting results.
 ## Requirements
 
 - A Linux host with Docker, Buildx, the NVIDIA Container Toolkit and NVIDIA GPUs. Other accelerators
-  have adapter stubs only, see [Accelerators](accelerators.md).
+  have adapter stubs only, see [Hardware backends](hardware_backends.md).
 - Python 3.9 or newer and Git. The commands below use [`uv`](https://docs.astral.sh/uv/getting-started/installation/).
   You can also use pip in a virtual environment. EvoKernel itself depends only on PyYAML.
 - Roughly 40 GB for the images (the SOL-ExecBench base alone is about 30 GB) plus

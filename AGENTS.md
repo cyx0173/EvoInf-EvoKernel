@@ -20,7 +20,7 @@ decides whether a task is complete.
 | Sandbox instructions | [Framework skill](skills/hiker-framework/SKILL.md) | `bench/adapters/sol_execbench/provider.py`, `infra/container.py` |
 | Submission, GPU leases or execution | [Queues and GPUs](docs/submit_and_gpu.md) | `submit/`, `gpu_runner/` |
 | Scoring and custom operators | [Custom ops](docs/custom_ops.md) | `bench/adapters/sol_execbench/`, `cli/op.py` |
-| Accelerator support | [Backends](docs/accelerators.md) | `gpu_runner/accel.py` |
+| Accelerator support | [Hardware backends](docs/hardware_backends.md) | `gpu_runner/accel/` |
 | Debugging | [Exit codes](docs/return_code.md), [pitfalls](docs/pitfalls.md) | `flow/budget.py`, `flow/drivers/` |
 
 Package paths above are relative to `src/hiker/`. The separate top-level `infra/`
