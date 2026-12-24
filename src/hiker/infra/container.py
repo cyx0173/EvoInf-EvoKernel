@@ -83,7 +83,7 @@ import pathlib
 import subprocess
 from typing import Dict, List, Optional
 
-from ..gpu_runner import runner as _runner
+from ..gpu_runner import accel as _accel, runner as _runner
 from ..submit import outbox as _outbox, queue as _queue
 
 #: Agent workspace container = agent image (CuTe DSL 4.6.3 + IKET), the same one used for
@@ -100,6 +100,12 @@ _SETUP = (
     "mkdir -p /root/.claude/skills /root/.claude/projects "
     "/root/.codex /root/.codex/skills "
     "/root/.gemini/antigravity-cli/skills; "
+    # Some vendor images ship no `hiker` command (the 910C agent image only bakes a
+    # `solx` shim); the container runs hiker from source (PYTHONPATH=lab/src), so
+    # provide the CLI entry point here when it is missing.
+    "if ! command -v hiker >/dev/null 2>&1; then "
+    "printf '#!/bin/bash\\nexec python3 -m hiker.cli.main \"$@\"\\n' "
+    "> /usr/local/bin/hiker && chmod +x /usr/local/bin/hiker; fi; "
     "true"
 )
 
@@ -137,7 +143,15 @@ def installed_skills(lab) -> List[str]:
     root = pathlib.Path(lab) / "skills"
     if not root.is_dir():
         return []
-    return sorted(d.name for d in root.iterdir() if (d / "SKILL.md").is_file())
+    names = sorted(d.name for d in root.iterdir() if (d / "SKILL.md").is_file())
+    # Hide vendor skills that belong to *other* backends: each backend declares its own
+    # directory names in ``AccelBackend.skills``; unknown/universal skills stay mounted.
+    backend = _accel.detect()
+    vendor_skills = set()
+    for cls in _accel.BACKEND_CLASSES:
+        vendor_skills.update(getattr(cls, "skills", ()) or ())
+    keep = set(getattr(backend, "skills", ()) or ()) | {"hiker-framework"}
+    return [n for n in names if n not in vendor_skills or n in keep]
 SKILL_DIRS = ("/root/.claude/skills", "/root/.codex/skills",
               "/root/.gemini/antigravity-cli/skills")
 
@@ -237,17 +251,37 @@ def build_run_argv(
     memory_mask = home / "mask-shared-memory"  # empty dir masking repo-root shared memory when off
     ops_mask = home / "mask-ops"  # empty dir masking $LAB/ops (custom ops' baseline.py)
 
+    backend = _accel.detect()
+    has_bench = bench_repo.is_dir()
+    # The SOL-ExecBench images require FLASHINFER_TRACE_DIR and the benchmark mount;
+    # vendors whose images do not depend on them declare requires_bench_env = False.
+    needs_bench = has_bench or backend.requires_bench_env
     argv: List[str] = [
         "docker", "run", "-d", "--name", name, "--ipc=host",
         "--ulimit", "memlock=-1", "--ulimit", "stack=67108864",
-        # The eval image entrypoint hard-fails without this variable, even though this
-        # container never touches the GPU
-        "-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace",
-        "-e", f"HIKER_ROOT={lab}",
-        "-e", f"HIKER_BENCH_REPO={bench_repo}",
+    ]
+    if backend.agent_runtime:
+        argv += ["--runtime", backend.agent_runtime]
+    dns = os.environ.get("HIKER_AGENT_DNS") or backend.agent_dns
+    if dns:
+        argv += ["--dns", dns]
+    if needs_bench:
+        argv += ["-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace"]
+    argv += ["-e", f"HIKER_ROOT={lab}"]
+    if needs_bench:
+        argv += ["-e", f"HIKER_BENCH_REPO={bench_repo}"]
+    argv += [
         "-e", "HIKER_GPU_SOCKET=/var/run/hiker/gpu.sock",
         "-e", f"PYTHONPATH={lab}/src",
     ]
+    if not backend.is_default:
+        # the hiker CLI inside the agent container needs to know its card vendor
+        # (images, profilers, visible-device variable); NVIDIA is the detection fallback
+        argv += ["-e", f"HIKER_ACCEL={backend.name}"]
+    _plugin_dirs = _accel.plugin_dirs()
+    if _plugin_dirs:
+        argv += ["-e", f"{_accel.PLUGIN_ENV}=" + os.pathsep.join(
+            str(pathlib.Path(d).resolve()) for d in _plugin_dirs)]
     if proxy:
         # When the host can only reach the internet through a proxy, claude / codex in the
         # agent container must use it too to reach the model endpoint. Only env vars are
@@ -261,8 +295,13 @@ def build_run_argv(
     argv += [
         # Code and benchmark repo are read-only
         "-v", f"{lab}:{lab}:ro",
-        "-v", f"{bench_repo}:{bench_repo}:ro",
-        "-v", f"{bench_repo}:/sol-execbench:ro",
+    ]
+    if needs_bench:
+        argv += [
+            "-v", f"{bench_repo}:{bench_repo}:ro",
+            "-v", f"{bench_repo}:/sol-execbench:ro",
+        ]
+    argv += [
         # Hide other runs: mask all of runs/ with an empty dir, then mount this run's dir back
         # (writable). The mask must be writable, otherwise docker cannot create the sub-mount
         # point for this run's dir inside it. Anything written into the mask lands in this
@@ -288,9 +327,29 @@ def build_run_argv(
     # /root/.codex, and docker sorts by destination depth, deeper on top (the order itself
     # doesn't affect the result; it's placed later only so it reads as "lay down home, then
     # add skills").
+    mounted_skills = set(installed_skills(lab))
     for d in SKILL_DIRS:
-        for s in installed_skills(lab):
+        for s in mounted_skills:
             argv += ["-v", f"{lab}/skills/{s}:{d}/{s}:ro"]
+    # External vendor skill directories (plugin-provided): each source is one skill dir
+    # holding SKILL.md, mounted under its basename for every CLI.
+    for src in getattr(backend, "skill_sources", ()) or ():
+        p = pathlib.Path(os.path.expanduser(str(src)))
+        if not (p.is_dir() and (p / "SKILL.md").is_file()):
+            continue
+        name = p.name
+        if name in mounted_skills:
+            continue
+        mounted_skills.add(name)
+        for d in SKILL_DIRS:
+            argv += ["-v", f"{p.resolve()}:{d}/{name}:ro"]
+    # External accelerator plugin directories must be visible inside the container so its
+    # hiker CLI loads the same backends as the host.
+    for d in _plugin_dirs:
+        pd = pathlib.Path(d).resolve()
+        if lab == pd or lab in pd.parents:
+            continue   # already covered by the read-only lab mount
+        argv += ["-v", f"{pd}:{pd}:ro"]
     if memory_sharing:
         # Writable: memories the agent records land directly in the host's shared-memory
         # directory (persistent, reviewable). Use --mount: a missing source errors out instead

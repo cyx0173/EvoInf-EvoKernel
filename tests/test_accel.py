@@ -50,39 +50,57 @@ def test_nvidia_container_and_host_env():
     assert b.verified
 
 
-# ---- Huawei Ascend (npu-smi info, documented layout) ----
+# ---- Huawei Ascend (npu-smi info, 910C layout verified on card) ----
 
 NPU_INFO = """\
 +------------------------------------------------------------------------------------------------+
-| npu-smi 23.0.rc2                 Version: 23.0.rc2                                             |
+| npu-smi 25.5.0                   Version: 25.5.0                                               |
 +---------------------------+---------------+----------------------------------------------------+
 | NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
-| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
+| Chip  Phy-ID              | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
 +===========================+===============+====================================================+
-| 0     910B3               | OK            | 93.4        40                0    / 0             |
-| 0                         | 0000:C1:00.0  | 0           0    / 0          3381 / 65536         |
+| 0     Ascend910           | OK            | 168.7       41                0    / 0             |
+| 0     0                   | 0000:9D:00.0  | 0           0    / 0          3224 / 65536         |
++------------------------------------------------------------------------------------------------+
+| 0     Ascend910           | OK            | -           42                0    / 0             |
+| 1     1                   | 0000:9F:00.0  | 0           0    / 0          2893 / 65536         |
 +===========================+===============+====================================================+
-| 1     910B3               | OK            | 300.1       45                0    / 0             |
-| 0                         | 0000:C2:00.0  | 87          0    / 0          60000 / 65536        |
+| 1     Ascend910           | OK            | 169.1       41                0    / 0             |
+| 0     2                   | 0000:99:00.0  | 87          0    / 0          3196 / 65536         |
++===========================+===============+====================================================+
++---------------------------+---------------+----------------------------------------------------+
+| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |
++===========================+===============+====================================================+
+| 0       0                 | 440066        | VLLMWorker_DP            | 59793                   |
++===========================+===============+====================================================+
+| No running processes found in NPU 1                                                            |
 +===========================+===============+====================================================+
 """
 
 
 def test_ascend_parse_info():
     cards = A.AscendBackend.parse_info(NPU_INFO)
-    assert [(c.index, c.mem_used_mb, c.mem_total_mb, c.util_pct) for c in cards] == [
-        (0, 3381, 65536, 0), (1, 60000, 65536, 87)]
+    # 3 dies, numbered in table order; the process table row attaches to die (npu=0, chip=0)
+    assert [(c.index, c.mem_used_mb, c.mem_total_mb, c.util_pct, c.n_procs) for c in cards] == [
+        (0, 3224, 65536, 0, 1), (1, 2893, 65536, 0, 0), (2, 3196, 65536, 87, 0)]
+    assert cards[0].occupied_mb == 6144
+    # die 0 has a process -> occupied; die 1 is an idle ~3 GB die and NOT occupied at 6144
+    assert cards[0].occupied and not cards[1].occupied
     m = A.AscendBackend.parse_model(NPU_INFO)
-    assert (m.name, m.arch, m.mem_gb, m.count) == ("Ascend 910B3", "Ascend910B3", 64, 2)
+    assert (m.name, m.arch, m.mem_gb, m.count) == ("Ascend Ascend910", "AscendAscend910", 64, 3)
     assert A.AscendBackend.parse_model("") is None
 
 
 def test_ascend_docker_args_expose_one_npu():
     b = A.AscendBackend()
     args = b.docker_device_args(1)
-    assert "/dev/davinci1" in args and "/dev/davinci0" not in args
-    assert "ASCEND_VISIBLE_DEVICES=1" in args
-    assert b.container_env(1) == {"ASCEND_RT_VISIBLE_DEVICES": "0"}
+    assert args[:4] == ["--runtime", "ascend", "--device", "/dev/davinci1"]
+    assert "/dev/davinci0" not in args
+    # the runtime does not renumber: the visible variable carries the host chip number
+    assert b.container_env(1) == {"ASCEND_VISIBLE_DEVICES": "1"}
+    assert b.host_env(1) == {"ASCEND_VISIBLE_DEVICES": "1", "ASCEND_RT_VISIBLE_DEVICES": "1"}
+    assert b.profilers == ("msprof", "msopprof")
+    assert b.verified
 
 
 # ---- Hygon DCU (hy-smi, rocm-smi compatible CSV) ----
@@ -141,12 +159,12 @@ def test_backends_survive_missing_cli(cls, monkeypatch):
     assert b.query() == []
     assert b.describe() is None
     assert b.docker_device_args(0)          # always yields some device flags
-    assert not b.verified or cls is A.NvidiaBackend
+    assert not b.verified or cls in (A.NvidiaBackend, A.AscendBackend)
 
 
 def test_describe_via_run(monkeypatch):
     monkeypatch.setattr(A, "_run", lambda cmd, timeout=30: NPU_INFO)
-    assert A.AscendBackend().describe().name == "Ascend 910B3"
+    assert A.AscendBackend().describe().name == "Ascend Ascend910"
     monkeypatch.setattr(A, "_run", lambda cmd, timeout=30: GMI_TABLE)
     assert A.MetaxBackend().describe().count == 2
     outs = {"--showproductname": "Card series: Hygon K100\n"}

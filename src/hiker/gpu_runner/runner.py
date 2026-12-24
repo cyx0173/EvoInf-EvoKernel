@@ -31,12 +31,18 @@ from . import accel
 
 # Env var keys allowed through into the exec container (allowlist; stops callers from
 # injecting things like LD_PRELOAD)
-ENV_ALLOW = (
+ENV_ALLOW = tuple(dict.fromkeys((
     "CUDA_VISIBLE_DEVICES", "ASCEND_RT_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES",
     "MUSA_VISIBLE_DEVICES", "SOLEXECBENCH_CACHE_PATH", "FLASHINFER_TRACE_DIR",
     "HIKER_ROOT", "HIKER_BENCH_REPO", "HIKER_TASK_DIR", "HIKER_AGENT",
     "TORCH_CUDA_ARCH_LIST", "PYTHONPATH", "OMP_NUM_THREADS", "HF_HOME", "TRITON_CACHE_DIR",
-)
+    *accel.env_vars(),   # vendor-owned visible-device / runtime / collective variables
+)))
+
+
+def env_allow() -> tuple:
+    """ENV_ALLOW plus any env vars from backends loaded dynamically (plugins)."""
+    return tuple(dict.fromkeys(ENV_ALLOW + accel.env_vars()))
 
 
 def backend() -> str:
@@ -61,9 +67,8 @@ def backend() -> str:
 #:
 #: Both carry the Triton patch and TileLang 0.1.11. Upgrade any package -> the version
 #: string changes -> update it here.
-DEFAULT_AGENT_IMAGE = (
-    "hiker-agent:cutedsl4.6.3-iket4.6.3-tilelang0.1.11-triton3.7.0-fb.beta-agy1.5.30")
-DEFAULT_EVAL_IMAGE = "hiker-eval:cutedsl4.4.2-tilelang0.1.11-triton3.7.0-fb.beta-agy1.5.30"
+DEFAULT_AGENT_IMAGE = accel.default_image("agent", "nvidia")
+DEFAULT_EVAL_IMAGE = accel.default_image("eval", "nvidia")
 
 #: The two purposes of gpu_run. **The default is eval**: if some host-side call site forgets
 #: to pass it, better to land on the eval stack (profiling then fails loudly for lack of IKET)
@@ -82,14 +87,14 @@ def agent_image() -> str:
     """Image for the agent workspace container and gpu-run dev commands.
 
     Host-side `HIKER_AGENT_IMAGE` overrides it."""
-    return os.environ.get("HIKER_AGENT_IMAGE") or DEFAULT_AGENT_IMAGE
+    return os.environ.get("HIKER_AGENT_IMAGE") or accel.default_image("agent")
 
 
 def eval_image() -> str:
     """Image for all evaluation (selftest / submit / seed / eval).
 
     Host-side `HIKER_EVAL_IMAGE` overrides it."""
-    return os.environ.get("HIKER_EVAL_IMAGE") or DEFAULT_EVAL_IMAGE
+    return os.environ.get("HIKER_EVAL_IMAGE") or accel.default_image("eval")
 
 
 def image(purpose: str = PURPOSE_EVAL) -> str:
@@ -116,7 +121,8 @@ _EVAL_BIN = "sol-execbench"
 _EVAL_MODULE = "sol_execbench"
 #: When a profiler wraps an eval command (`run-iket ... -- sol-execbench ...`) it stays dev:
 #: profiling needs 4.6.3's IKET, and the eval image has no run-iket at all.
-PROFILERS = ("run-iket", "ncu", "nsys")
+#: Kept for old references; the real check is per backend (``accel.profilers()``).
+PROFILERS = accel.profilers("nvidia")
 
 
 def _words(cmd: Sequence[str]) -> List[str]:
@@ -154,7 +160,7 @@ def looks_like_eval(cmd: Sequence[str]) -> bool:
 
 
 def is_profiler(cmd: Sequence[str]) -> bool:
-    return bool(cmd) and os.path.basename(str(cmd[0])) in PROFILERS
+    return bool(cmd) and os.path.basename(str(cmd[0])) in accel.profilers()
 
 
 def classify(cmd: Sequence[str], requested: str = PURPOSE_EVAL) -> str:
@@ -214,7 +220,25 @@ def fixed_roots() -> List[tuple]:
         evaluation always passed the in-container path `/root/.cache/sol_execbench`, and the
         host copy was never used.
     """
-    return [(bench_src(), True)]
+    roots = []
+    bench = bench_src()
+    if _safe_is_dir(bench):
+        roots.append((bench, True))
+    # External accelerator plugin directories are read-only resources (mount identity-mapped
+    # so hiker inside the container loads the same plugins as the host).
+    for d in accel.plugin_dirs():
+        p = pathlib.Path(d).resolve()
+        if _safe_is_dir(p) and not any(_under(p, r) for r, _ in roots):
+            roots.append((p, True))
+    return roots
+
+
+def _safe_is_dir(p: pathlib.Path) -> bool:
+    """Optional directory probe; no permission (non-root reading /root/...) -> False."""
+    try:
+        return p.is_dir()
+    except PermissionError:
+        return False
 
 
 #: Compile cache inside the exec container; no host directory is mounted, so it is destroyed
@@ -316,6 +340,19 @@ exit "$rc"
 DEV_SHM_SIZE = "16g"
 
 
+def dev_cap_args() -> List[str]:
+    """``--cap-add SYS_ADMIN`` for the dev container.
+
+    The backend decides whether the host's docker daemon accepts capabilities
+    (``AccelBackend.supports_cap_add``: Ascend's platform-hosted dockerd rejects any
+    capability setting, so every dev ``hiker gpu-run`` would fail to start; dev is still
+    root and timing/msprof work without it). ``HIKER_DEV_CAP_ADD=0`` forces it off.
+    """
+    if os.environ.get("HIKER_DEV_CAP_ADD", "1") == "0":
+        return []
+    return ["--cap-add", "SYS_ADMIN"] if accel.detect().supports_cap_add else []
+
+
 def _purpose_args(purpose: str, rw_paths: Sequence[pathlib.Path]) -> List[str]:
     """Permission/network differences between the two purposes -- **only here**; clients
     cannot touch any of it.
@@ -336,7 +373,7 @@ def _purpose_args(purpose: str, rw_paths: Sequence[pathlib.Path]) -> List[str]:
     """
     if purpose != PURPOSE_DEV:
         return ["--ipc=host", "--network", "none"]
-    args = ["--user", "0:0", "--cap-add", "SYS_ADMIN", "--shm-size", DEV_SHM_SIZE,
+    args = ["--user", "0:0", *dev_cap_args(), "--shm-size", DEV_SHM_SIZE,
             "--network", "none", "--entrypoint", "/bin/bash"]
     uid, gid = os.getuid(), os.getgid()
     if uid != 0:
@@ -358,21 +395,39 @@ def build_docker_cmd(
         *accel.detect().docker_device_args(gpu),
         "--ulimit", "memlock=-1", "--ulimit", "stack=67108864",
         "-w", str(cwd),
+    ]
+    if bench.exists():
         # The image entrypoint insists that /sol-execbench is a mount point with the trace dir
         # under it, so the repo is mounted twice: once for the entrypoint, once identity-mapped
-        # for absolute paths.
-        "-v", f"{bench}:/sol-execbench:ro",
-        "-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace",
-        *_purpose_args(purpose, [p for p, ro in roots if not ro]),
-    ]
+        # for absolute paths. Deployments without a bench_repo (e.g. pure operator packs) skip it.
+        args += [
+            "-v", f"{bench}:/sol-execbench:ro",
+            "-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace",
+        ]
+    args += _purpose_args(purpose, [p for p, ro in roots if not ro])
     for path, ro in roots:
         args += ["-v", f"{path}:{path}" + (":ro" if ro else "")]
     for path in readonly_overlays(cwd):
         args += ["--mount", f"type=bind,source={path},target={path},readonly"]
-    # Only one card is visible in the exec container, so its index is always 0
-    safe_env = {k: v for k, v in env.items() if k in ENV_ALLOW}
-    safe_env.update(accel.detect().container_env(gpu))
+    # Only one card is visible in the exec container; the variable name/value come from
+    # the backend (NVIDIA renumbers to 0; Ascend takes the host chip number).
+    allowed = env_allow()
+    safe_env = {k: v for k, v in env.items() if k in allowed}
+    for k in accel.visible_env_vars():
+        safe_env.pop(k, None)
+    safe_env.update(accel.visible_env(gpu))
+    backend = accel.detect()
+    if not backend.is_default:
+        safe_env.setdefault("HIKER_ACCEL", backend.name)
+    pdirs = accel.plugin_dirs()
+    if pdirs:
+        safe_env["HIKER_ACCEL_PLUGIN_DIR"] = os.pathsep.join(
+            str(pathlib.Path(d).resolve()) for d in pdirs)
     safe_env.setdefault("SOLEXECBENCH_CACHE_PATH", CONTAINER_CACHE)
+    # Inductor's parallel compile subprocesses in an exec container can report
+    # "Could not find an active GPU backend"; any torch.compile-generated Triton kernel
+    # then scores RUNTIME_ERROR in official evaluation. Fixed host-side.
+    safe_env["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
     for k, v in safe_env.items():
         args += ["-e", f"{k}={v}"]
     if purpose == PURPOSE_DEV:
@@ -490,7 +545,8 @@ def execute(
                            purpose=purpose)
 
     run_env = dict(os.environ)
-    run_env.update({k: v for k, v in env.items() if k in ENV_ALLOW})
+    allowed = env_allow()
+    run_env.update({k: v for k, v in env.items() if k in allowed})
     run_env.update(accel.detect().host_env(gpu))
     out_f = None
     try:

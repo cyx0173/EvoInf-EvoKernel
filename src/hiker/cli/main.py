@@ -463,6 +463,33 @@ def cmd_gpus(a) -> int:
     return 0
 
 
+def cmd_accel_gen(a) -> int:
+    from ..gpu_runner.accel import plugin_gen
+    try:
+        out = plugin_gen.generate_file(a.spec, a.output)
+    except Exception as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"wrote {out}")
+    return 0
+
+
+def cmd_accel_check(a) -> int:
+    from ..gpu_runner.accel import plugin_gen
+    try:
+        errors, warnings = plugin_gen.check_spec_file(a.spec)
+    except Exception as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    if not errors:
+        print("ok")
+    return 1 if errors else 0
+
+
 def cmd_new(a) -> int:
     """Create a run-dir skeleton following the naming convention yymmdd-hhmmss-{flow}[-{slug}]."""
     flows_dir = util.repo_root() / "flows"
@@ -705,6 +732,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("gpus", help="show per-GPU usage")
     s.set_defaults(func=cmd_gpus)
+
+    # accelerator plugin generator/checker
+    s = sub.add_parser("accel", help="[accelerator] generate/check a vendor plugin from JSON")
+    asub = s.add_subparsers(dest="accel_cmd", required=True)
+    g = asub.add_parser("gen", help="generate a plugin .py from a filled JSON spec")
+    g.add_argument("spec")
+    g.add_argument("-o", "--output", default=None)
+    g.set_defaults(func=cmd_accel_gen)
+    c = asub.add_parser("check", help="check a plugin JSON spec for missing/invalid fields")
+    c.add_argument("spec")
+    c.set_defaults(func=cmd_accel_check)
 
     # orchestrator side
     s = sub.add_parser("new",

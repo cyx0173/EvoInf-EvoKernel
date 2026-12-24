@@ -138,13 +138,6 @@ Use these if installed. If a skill is missing, continue with the available tools
 """
 
 
-# Compute capability major version -> (architecture name, one-line hint for the agent).
-_ARCH = {
-    "9": ("Hopper", "Has WGMMA/TMA; no tcgen05/TMEM; cuTile is unavailable."),
-    "10": ("Blackwell", "Has tcgen05/TMEM/TMA; Hopper's WGMMA is unavailable on this generation."),
-}
-
-
 def detect_gpu() -> Dict[str, str]:
     """Describe the local cards for the hardware line of SPEC, via the accelerator backend
     detected on this host (``accel.detect()``: NVIDIA, Ascend, Hygon, Moore Threads, MetaX).
@@ -158,11 +151,9 @@ def detect_gpu() -> Dict[str, str]:
                             f"`hiker gpu-run {backend.cli}`)",
                 "gpu_arch": "the actual hardware", "gpu_note": ""}
     gb = f", {model.mem_gb}GB" if model.mem_gb else ""
-    note, head = "", model.arch
-    if backend.name == "nvidia" and model.arch.startswith("SM"):
-        cap = model.arch[2:]
-        family, note = _ARCH.get(cap[:-1], ("", ""))
-        head = f"{family}, {model.arch}" if family else model.arch
+    # The backend supplies the architecture heading and any vendor-specific note
+    # (NVIDIA's SM90/SM100 hints live in NvidiaBackend.brief()).
+    head, note = backend.brief(model)
     return {"gpu_desc": f"{model.count}\u00d7 {model.name} ({head}{gb})",
             "gpu_arch": model.arch, "gpu_note": note}
 

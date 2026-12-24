@@ -1,0 +1,47 @@
+{
+  "_comment": "Fill in the empty strings/lists, then: hiker accel check <this>.json; hiker accel gen <this>.json -o ~/.config/hiker/accel.d/<name>.py. Fields ending in _python are optional escape hatches (method bodies). query.parser is one of: csv5, gmi_table, rocm_csv. Tokens may use {cli} or {index}.",
+
+  "class_name": "",
+  "name": "",
+  "vendor": "",
+  "cli": "",
+  "visible_devices_env": "",
+  "extra_visible_env_vars": [],
+
+  "verified": false,
+  "is_default": false,
+
+  "agent_image": "",
+  "eval_image": "",
+  "profilers": [],
+  "occupied_mb": 1024,
+
+  "agent_runtime": "",
+  "agent_dns": "",
+  "requires_bench_env": true,
+  "supports_cap_add": true,
+  "skills": [],
+  "skill_sources": [],
+  "extra_env": [],
+
+  "query": {
+    "cmd": ["{cli}", "info"],
+    "parser": ""
+  },
+  "describe": {
+    "cmd": [],
+    "parser": ""
+  },
+  "docker_device_args": [],
+  "container_env": {},
+  "host_env": {},
+  "brief_note": "",
+
+  "extra_python": "",
+  "query_python": "",
+  "describe_python": "",
+  "docker_device_args_python": "",
+  "container_env_python": "",
+  "host_env_python": "",
+  "brief_python": ""
+}

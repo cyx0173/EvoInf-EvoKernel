@@ -1,0 +1,57 @@
+{
+  "class_name": "HuaweiAscendBackend",
+  "name": "ascend",
+  "vendor": "Huawei Ascend",
+  "cli": "npu-smi",
+  "visible_devices_env": "ASCEND_VISIBLE_DEVICES",
+  "extra_visible_env_vars": [
+    "ASCEND_RT_VISIBLE_DEVICES"
+  ],
+  "verified": true,
+  "is_default": false,
+  "agent_image": "solx-agent-ascend:cann921-claude2.1.326",
+  "eval_image": "solx-eval-ascend:vllm034-cann930",
+  "profilers": [
+    "msprof",
+    "msopprof"
+  ],
+  "occupied_mb": 6144,
+  "agent_runtime": "runc",
+  "agent_dns": "223.5.5.5",
+  "requires_bench_env": false,
+  "supports_cap_add": false,
+  "skills": [
+    "Ascend-KernelWiki-Q",
+    "ascend-msprof-report-skill"
+  ],
+  "skill_sources": [],
+  "extra_env": [
+    "ASCEND_HOME_PATH",
+    "TORCH_NPU_ALLOC_CONF",
+    "HCCL_WHITELIST_DISABLE"
+  ],
+  "query": {
+    "cmd": [],
+    "parser": ""
+  },
+  "describe": {
+    "cmd": [],
+    "parser": ""
+  },
+  "docker_device_args": [],
+  "container_env": {
+    "ASCEND_VISIBLE_DEVICES": "{index}"
+  },
+  "host_env": {
+    "ASCEND_VISIBLE_DEVICES": "{index}",
+    "ASCEND_RT_VISIBLE_DEVICES": "{index}"
+  },
+  "brief_note": "",
+  "extra_python": "import re\n\n_DEV_HEAD = re.compile(r\"^\\|\\s*(\\d+)\\s+(\\S+)\\s*\\|\\s*(\\S+)\\s*\\|\")\n_DEV_BODY = re.compile(r\"^\\|\\s*(\\d+)\\s+(\\d+)\\s*\\|\\s*(\\S+)\\s*\\|\\s*(\\d+)(.*)$\")\n_MEM_PAIR = re.compile(r\"(\\d+)\\s*/\\s*(\\d+)\")\n_PROC_TABLE = re.compile(r\"\\|\\s*Process id\\s*\\|\")\n_PROC_ROW = re.compile(r\"^\\|\\s*(\\d+)\\s+(\\d+)\\s*\\|\\s*(\\d+)\\s*\\|\")\n\n\ndef _parse_npu_rows(text):\n    lines = text.splitlines()\n    cut = next((i for i, ln in enumerate(lines) if _PROC_TABLE.search(ln)), len(lines))\n    rows = []\n    cur = None\n    for ln in lines[:cut]:\n        head = _DEV_HEAD.match(ln)\n        if head and not _DEV_BODY.match(ln):\n            cur = {\"npu\": int(head.group(1)), \"name\": head.group(2)}\n            continue\n        body = _DEV_BODY.match(ln)\n        if body and cur is not None:\n            pairs = _MEM_PAIR.findall(body.group(5))\n            if not pairs:\n                continue\n            used, total = (int(v) for v in pairs[-1])\n            rows.append({\"index\": len(rows), \"npu\": cur[\"npu\"], \"chip\": int(body.group(1)),\n                         \"name\": cur[\"name\"], \"util_pct\": int(body.group(4)),\n                         \"used\": used, \"total\": total, \"n_procs\": 0})\n    by_key = {(r[\"npu\"], r[\"chip\"]): r[\"index\"] for r in rows}\n    for ln in lines[cut:]:\n        m = _PROC_ROW.match(ln)\n        if m:\n            idx = by_key.get((int(m.group(1)), int(m.group(2))))\n            if idx is not None:\n                rows[idx][\"n_procs\"] += 1\n    return rows",
+  "query_python": "rows = _parse_npu_rows(run_cli([self.cli, \"info\"]))\ncards = []\nfor r in rows:\n    cards.append(CardInfo(int(r[\"index\"]), max(int(r[\"total\"]) - int(r[\"used\"]), 0),\n                          int(r[\"used\"]), int(r[\"total\"]), int(r[\"util_pct\"]),\n                          int(r[\"n_procs\"]), occupied_mb=self.occupied_mb))\nreturn cards",
+  "describe_python": "rows = _parse_npu_rows(run_cli([self.cli, \"info\"]))\nif not rows:\n    return None\nname = str(rows[0][\"name\"])\nreturn CardModel(name=f\"Ascend {name}\", arch=f\"Ascend{name}\",\n                 mem_gb=round(int(rows[0][\"total\"]) / 1024), count=len(rows))",
+  "docker_device_args_python": "import os\nargs = [\"--runtime\", \"ascend\", \"--device\", f\"/dev/davinci{index}\"]\nfor node in (\"/dev/davinci_manager\", \"/dev/devmm_svm\", \"/dev/hisi_hdc\"):\n    if os.path.exists(node):\n        args += [\"--device\", node]\ntry:\n    gid = os.stat(f\"/dev/davinci{index}\").st_gid\nexcept OSError:\n    gid = None\nif gid is not None:\n    args += [\"--group-add\", str(gid)]\nreturn args",
+  "container_env_python": "",
+  "host_env_python": "",
+  "brief_python": ""
+}
