@@ -1,0 +1,96 @@
+{
+  "name": "kda_910c_tp16",
+  "description": "GLM-5.3-Flash KDA linear-attention layer segment on Ascend 910C (TP16, rank-local verify): hidden -> in_proj -> short causal conv -> gated delta-rule recurrence -> gated RMSNorm -> o_proj local partial. Metrics: correctness gate + ACL graph speedup vs deployed chain.",
+  "axes": {
+    "rows": {
+      "type": "var",
+      "description": "MTP spec-verify rows (num_spec + 1)"
+    },
+    "accepted": {
+      "type": "var",
+      "description": "num_accepted_tokens, 1..rows"
+    },
+    "ctx": {
+      "type": "var",
+      "description": "context length absorbed by the state"
+    },
+    "nreq": {
+      "type": "var",
+      "description": "number of real requests sharing one captured bucket"
+    },
+    "hidden": {
+      "type": "var",
+      "description": "hidden size (4096)"
+    },
+    "slots": {
+      "type": "var",
+      "description": "mamba cache slots in the harness tensor"
+    },
+    "state_len": {
+      "type": "var",
+      "description": "conv state length (6)"
+    },
+    "conv_dim": {
+      "type": "var",
+      "description": "merged q|k|v conv channels (1536)"
+    },
+    "local_heads": {
+      "type": "var",
+      "description": "KDA heads on one TP16 rank (4)"
+    },
+    "head_dim": {
+      "type": "var",
+      "description": "head dimension (128)"
+    }
+  },
+  "custom_inputs_entrypoint": "get_inputs",
+  "inputs": {
+    "hidden_states": {
+      "shape": [
+        "rows",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "description": "Rank-local hidden rows for this decode step."
+    },
+    "w": {
+      "shape": null,
+      "dtype": "bfloat16",
+      "description": "Rank-local layer weights dict (NZ/ND as the engine holds them); composite, described by the reference."
+    },
+    "conv_state": {
+      "shape": [
+        "slots",
+        "state_len",
+        "conv_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Short-conv cache [slots, 6, 1536] (SD layout)."
+    },
+    "recurrent_state": {
+      "shape": [
+        "slots",
+        "local_heads",
+        "head_dim",
+        "head_dim"
+      ],
+      "dtype": "bfloat16",
+      "description": "Recurrent cache [slots, 4, 128, 128]."
+    },
+    "meta": {
+      "shape": null,
+      "dtype": "int32",
+      "description": "Device metadata object: query_start_loc, cache_indices, num_accepted, conv_out."
+    }
+  },
+  "outputs": {
+    "out": {
+      "shape": [
+        "rows",
+        "hidden"
+      ],
+      "dtype": "bfloat16",
+      "description": "Rank-local [T, 4096] partial output."
+    }
+  }
+}
