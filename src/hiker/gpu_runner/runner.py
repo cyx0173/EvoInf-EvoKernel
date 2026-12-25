@@ -32,10 +32,18 @@ from . import accel
 # Env var keys allowed through into the exec container (allowlist; stops callers from
 # injecting things like LD_PRELOAD)
 ENV_ALLOW = (
-    "CUDA_VISIBLE_DEVICES", "ASCEND_RT_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES",
-    "MUSA_VISIBLE_DEVICES", "SOLEXECBENCH_CACHE_PATH", "FLASHINFER_TRACE_DIR",
-    "HIKER_ROOT", "HIKER_BENCH_REPO", "HIKER_TASK_DIR", "HIKER_AGENT",
-    "TORCH_CUDA_ARCH_LIST", "PYTHONPATH", "OMP_NUM_THREADS", "HF_HOME", "TRITON_CACHE_DIR",
+    "CUDA_VISIBLE_DEVICES", "ASCEND_VISIBLE_DEVICES", "ASCEND_RT_VISIBLE_DEVICES",
+    "HIP_VISIBLE_DEVICES", "MUSA_VISIBLE_DEVICES", "SOLEXECBENCH_CACHE_PATH",
+    "FLASHINFER_TRACE_DIR", "HIKER_ROOT", "HIKER_BENCH_REPO", "HIKER_TASK_DIR",
+    "HIKER_AGENT", "TORCH_CUDA_ARCH_LIST", "PYTHONPATH", "OMP_NUM_THREADS", "HF_HOME",
+    "TRITON_CACHE_DIR", "ASCEND_HOME_PATH", "TORCH_NPU_ALLOC_CONF", "HCCL_WHITELIST_DISABLE",
+)
+
+#: Visible-devices variables of every vendored runtime; cleared before the backend's own
+#: ``container_env()`` is applied so leftover caller env cannot leak onto the wrong card.
+_VISIBLE_ENV_VARS = (
+    "CUDA_VISIBLE_DEVICES", "ASCEND_VISIBLE_DEVICES", "ASCEND_RT_VISIBLE_DEVICES",
+    "HIP_VISIBLE_DEVICES", "MUSA_VISIBLE_DEVICES",
 )
 
 
@@ -114,8 +122,8 @@ def legacy_env_warning() -> Optional[str]:
 # ---- Eval-command detection: gpu-run runs "any command"; an agent may hand-roll sol-execbench ----
 _EVAL_BIN = "sol-execbench"
 _EVAL_MODULE = "sol_execbench"
-#: When a profiler wraps an eval command (`run-iket ... -- sol-execbench ...`) it stays dev:
-#: profiling needs 4.6.3's IKET, and the eval image has no run-iket at all.
+#: Kept for old references; the real check is the detected backend's ``profilers``.
+#: When a profiler wraps an eval command (`run-iket ... -- sol-execbench ...`) it stays dev.
 PROFILERS = ("run-iket", "ncu", "nsys")
 
 
@@ -154,7 +162,7 @@ def looks_like_eval(cmd: Sequence[str]) -> bool:
 
 
 def is_profiler(cmd: Sequence[str]) -> bool:
-    return bool(cmd) and os.path.basename(str(cmd[0])) in PROFILERS
+    return bool(cmd) and os.path.basename(str(cmd[0])) in accel.detect().profilers
 
 
 def classify(cmd: Sequence[str], requested: str = PURPOSE_EVAL) -> str:
@@ -214,7 +222,8 @@ def fixed_roots() -> List[tuple]:
         evaluation always passed the in-container path `/root/.cache/sol_execbench`, and the
         host copy was never used.
     """
-    return [(bench_src(), True)]
+    bench = bench_src()
+    return [(bench, True)] if bench.is_dir() else []
 
 
 #: Compile cache inside the exec container; no host directory is mounted, so it is destroyed
@@ -336,7 +345,8 @@ def _purpose_args(purpose: str, rw_paths: Sequence[pathlib.Path]) -> List[str]:
     """
     if purpose != PURPOSE_DEV:
         return ["--ipc=host", "--network", "none"]
-    args = ["--user", "0:0", "--cap-add", "SYS_ADMIN", "--shm-size", DEV_SHM_SIZE,
+    caps = [] if os.environ.get("HIKER_DEV_CAP_ADD") == "0" else list(accel.detect().dev_caps)
+    args = ["--user", "0:0", *caps, "--shm-size", DEV_SHM_SIZE,
             "--network", "none", "--entrypoint", "/bin/bash"]
     uid, gid = os.getuid(), os.getgid()
     if uid != 0:
@@ -358,19 +368,25 @@ def build_docker_cmd(
         *accel.detect().docker_device_args(gpu),
         "--ulimit", "memlock=-1", "--ulimit", "stack=67108864",
         "-w", str(cwd),
+    ]
+    if bench.is_dir():
         # The image entrypoint insists that /sol-execbench is a mount point with the trace dir
         # under it, so the repo is mounted twice: once for the entrypoint, once identity-mapped
         # for absolute paths.
-        "-v", f"{bench}:/sol-execbench:ro",
-        "-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace",
-        *_purpose_args(purpose, [p for p, ro in roots if not ro]),
-    ]
+        args += [
+            "-v", f"{bench}:/sol-execbench:ro",
+            "-e", "FLASHINFER_TRACE_DIR=/sol-execbench/data/flashinfer-trace",
+        ]
+    args += _purpose_args(purpose, [p for p, ro in roots if not ro])
     for path, ro in roots:
         args += ["-v", f"{path}:{path}" + (":ro" if ro else "")]
     for path in readonly_overlays(cwd):
         args += ["--mount", f"type=bind,source={path},target={path},readonly"]
-    # Only one card is visible in the exec container, so its index is always 0
+    # The backend decides what the visible-devices variable is (NVIDIA renumbers to 0;
+    # Ascend keeps the host chip index). Clear any caller-supplied visible vars first.
     safe_env = {k: v for k, v in env.items() if k in ENV_ALLOW}
+    for k in _VISIBLE_ENV_VARS:
+        safe_env.pop(k, None)
     safe_env.update(accel.detect().container_env(gpu))
     safe_env.setdefault("SOLEXECBENCH_CACHE_PATH", CONTAINER_CACHE)
     for k, v in safe_env.items():

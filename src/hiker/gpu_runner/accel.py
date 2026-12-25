@@ -45,10 +45,11 @@ class CardInfo:
     mem_total_mb: int
     util_pct: int
     n_procs: int = 0
+    occupied_mb: int = 1024
 
     @property
     def occupied(self) -> bool:
-        return self.n_procs > 0 or self.mem_used_mb > 1024
+        return self.n_procs > 0 or self.mem_used_mb > self.occupied_mb
 
 
 @dataclasses.dataclass
@@ -86,8 +87,17 @@ class AccelBackend(abc.ABC):
     cli: str = ""
     #: Env var that limits a host process to one card (``direct`` backend).
     visible_devices_env: str = ""
-    #: Verified on real hardware? Only NVIDIA is; the rest are static-tested stubs.
+    #: Verified on real hardware? NVIDIA and Ascend are; the rest are static-tested stubs.
     verified: bool = False
+    #: Mem (MiB) used above which an otherwise idle card counts as occupied. Some
+    #: runtimes keep a baseline allocation (Ascend ~3 GiB), so vendors override this.
+    occupied_mb: int = 1024
+    #: Profilers whose wrapped command stays on the dev image.
+    profilers: tuple = ()
+    #: ``docker create`` flags granted to dev exec containers (e.g. SYS_ADMIN for ncu).
+    dev_caps: tuple = ()
+    #: Container runtime for the agent workspace container ("" = docker default).
+    agent_runtime: str = ""
 
     def available(self) -> bool:
         return bool(self.cli) and shutil.which(self.cli) is not None
@@ -107,8 +117,9 @@ class AccelBackend(abc.ABC):
         """``docker create`` flags that expose exactly card ``index`` to the container."""
 
     def container_env(self, index: int) -> Dict[str, str]:
-        """Env vars for the container. Inside it only one card is visible, so its
-        index is always 0."""
+        """Env vars for the container. Backends whose runtime renumbers the single
+        visible card expose it as 0; runtimes that do not renumber (Ascend) override
+        this with the host index."""
         return {self.visible_devices_env: "0"} if self.visible_devices_env else {}
 
     def host_env(self, index: int) -> Dict[str, str]:
@@ -126,6 +137,8 @@ class NvidiaBackend(AccelBackend):
     cli = "nvidia-smi"
     visible_devices_env = "CUDA_VISIBLE_DEVICES"
     verified = True
+    profilers = ("run-iket", "ncu", "nsys")
+    dev_caps = ("--cap-add", "SYS_ADMIN")
 
     @staticmethod
     def parse_query(gpus_csv: str, uuids_csv: str = "", procs_csv: str = "") -> List[CardInfo]:
@@ -197,45 +210,97 @@ class NvidiaBackend(AccelBackend):
 # --------------------------------------------------------------------------------------
 
 class AscendBackend(AccelBackend):
-    """Huawei Ascend NPU (``npu-smi``; Ascend docker runtime convention)."""
+    """Huawei Ascend NPU (``npu-smi``; Ascend docker runtime).
+
+    Verified on 910C (8 NPU x 2 dies = 16 logical devices, ``npu-smi 25.5.0``) and keeps
+    the 910B3 layout (one die per NPU). Device indices are logical, numbered in table
+    order 0..N-1 (not per physical card). ``npu-smi info`` prints two lines per die::
+
+        | 0     910B3    | OK  | 93.4  40  0 / 0 |
+        | 0              | 0000:C1:00.0 | 0   0 / 0   3381 / 65536 |
+        | 0     Ascend910 | OK  | 168.4 41  0 / 0 |
+        | 0     0        | 0000:9D:00.0 | 0   0 / 0  3222 / 65536 |
+
+    The body line carries two ``used / total`` groups (DDR then HBM); the last is the
+    device memory. A second table lists processes, one line per process; the text is
+    split at its ``Process id`` header because a process row looks like a die row.
+    """
 
     name = "ascend"
     vendor = "Huawei Ascend"
     cli = "npu-smi"
-    visible_devices_env = "ASCEND_RT_VISIBLE_DEVICES"
+    visible_devices_env = "ASCEND_VISIBLE_DEVICES"
+    verified = True
+    occupied_mb = 6144          # idle 910C dies keep ~3 GiB allocated
+    profilers = ("msprof", "msopprof")
+    dev_caps = ()               # the platform dockerd rejects capability settings
+    agent_runtime = "runc"      # the host dockerd's default runtime is ascend
 
-    # `npu-smi info` prints two lines per NPU:
-    # | 0     910B3    | OK  | 93.4  40  0 / 0 |
-    # | 0              | 0000:C1:00.0 | 0   0 / 0   3381 / 65536 |
-    _HEAD = re.compile(r"^\|\s*(\d+)\s+(\S+)\s*\|\s*\S+\s*\|")
-    _BODY = re.compile(r"^\|\s*\d+\s*\|\s*[0-9A-Fa-f:.]+\s*\|\s*(\d+)\s.*?(\d+)\s*/\s*(\d+)\s*\|")
+    _BUS = re.compile(r"^[0-9A-Fa-f:.]+$")
+    _MEM_PAIR = re.compile(r"(\d+)\s*/\s*(\d+)")
+    _PROC_HEAD = re.compile(r"\|\s*Process id\s*\|")
+    _PROC_ROW = re.compile(r"^\|\s*(\d+)\s+(\d+)\s*\|\s*(\d+)\s*\|")
+
+    @classmethod
+    def _parse_rows(cls, text: str) -> List[dict]:
+        """Per-die records: index (table order), npu, chip, name, util_pct, used, total,
+        n_procs."""
+        lines = text.splitlines()
+        cut = next((i for i, ln in enumerate(lines) if cls._PROC_HEAD.search(ln)),
+                   len(lines))
+        rows: List[dict] = []
+        npu, name = None, ""
+        for line in lines[:cut]:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) < 3:
+                continue
+            ids = cells[0].split()
+            if not ids or not ids[0].isdigit():
+                continue
+            if cls._BUS.match(cells[1]) and ":" in cells[1] and len(ids) <= 2 \
+                    and all(x.isdigit() for x in ids):
+                # body line: 910C prints <chip> <phy-id> (phy-id == /dev/davinci<N>, the
+                # logical index); 910B3 prints only <chip> and the logical index is the NPU.
+                # The NPU is always the head row above (ids[0] here is the chip, not the NPU).
+                if npu is None:
+                    continue
+                pairs = cls._MEM_PAIR.findall(cells[2])
+                if not pairs:
+                    continue
+                used, total = (int(x) for x in pairs[-1])
+                chip = int(ids[0])
+                index = int(ids[1]) if len(ids) > 1 else npu
+                rows.append({"index": index, "npu": npu, "chip": chip,
+                             "name": name, "util_pct": _num(cells[2].split()[0]) or 0,
+                             "used": used, "total": total, "n_procs": 0})
+            elif len(ids) >= 2:
+                # head line: <npu> <name> | <health> | <power> ...
+                npu, name = int(ids[0]), ids[1]
+        by_key = {(r["npu"], r["chip"]): r for r in rows}
+        for line in lines[cut:]:
+            m = cls._PROC_ROW.match(line)
+            if m:
+                r = by_key.get((int(m.group(1)), int(m.group(2))))
+                if r is not None:
+                    r["n_procs"] += 1
+        return sorted(rows, key=lambda r: r["index"])
 
     @classmethod
     def parse_info(cls, text: str) -> List[CardInfo]:
-        cards: List[CardInfo] = []
-        lines = text.splitlines()
-        for i, line in enumerate(lines):
-            m = cls._HEAD.match(line)
-            if not m or i + 1 >= len(lines):
-                continue
-            b = cls._BODY.match(lines[i + 1])
-            if not b:
-                continue
-            util, used, total = (int(x) for x in b.groups())
-            cards.append(CardInfo(int(m.group(1)), total - used, used, total, util))
-        return sorted(cards, key=lambda c: c.index)
+        return [CardInfo(r["index"], max(r["total"] - r["used"], 0), r["used"],
+                         r["total"], r["util_pct"], r["n_procs"],
+                         occupied_mb=cls.occupied_mb)
+                for r in cls._parse_rows(text)]
 
     @classmethod
     def parse_model(cls, text: str) -> Optional[CardModel]:
-        cards, names = cls.parse_info(text), []
-        for line in text.splitlines():
-            m = cls._HEAD.match(line)
-            if m:
-                names.append(m.group(2))
-        if not cards or not names:
+        rows = cls._parse_rows(text)
+        if not rows:
             return None
-        return CardModel(name=f"Ascend {names[0]}", arch=f"Ascend{names[0]}",
-                         mem_gb=round(cards[0].mem_total_mb / 1024), count=len(cards))
+        name = rows[0]["name"]
+        return CardModel(name=name if name.startswith("Ascend") else f"Ascend {name}",
+                         arch=name if name.startswith("Ascend") else f"Ascend{name}",
+                         mem_gb=round(rows[0]["total"] / 1024), count=len(rows))
 
     def query(self) -> List[CardInfo]:
         return self.parse_info(_run([self.cli, "info"]))
@@ -244,13 +309,27 @@ class AscendBackend(AccelBackend):
         return self.parse_model(_run([self.cli, "info"]))
 
     def docker_device_args(self, index: int) -> List[str]:
-        # With Ascend-docker-runtime installed, ASCEND_VISIBLE_DEVICES selects the card;
-        # the manager devices are always needed.
-        return ["-e", f"ASCEND_VISIBLE_DEVICES={index}",
-                "--device", f"/dev/davinci{index}",
-                "--device", "/dev/davinci_manager",
-                "--device", "/dev/devmm_svm",
-                "--device", "/dev/hisi_hdc"]
+        node = f"/dev/davinci{index}"
+        flags = ["--runtime", "ascend", "--device", node]
+        for n in ("/dev/davinci_manager", "/dev/devmm_svm", "/dev/hisi_hdc"):
+            if os.path.exists(n):
+                flags += ["--device", n]
+        try:
+            gid = os.stat(node).st_gid
+        except OSError:
+            gid = None
+        if gid is not None:
+            flags += ["--group-add", str(gid)]
+        return flags
+
+    def container_env(self, index: int) -> Dict[str, str]:
+        # The Ascend runtime does not renumber devices: the visible variable carries the
+        # host chip index (0 would expose host die 0, not the leased one).
+        return {self.visible_devices_env: str(index)}
+
+    def host_env(self, index: int) -> Dict[str, str]:
+        return {"ASCEND_VISIBLE_DEVICES": str(index),
+                "ASCEND_RT_VISIBLE_DEVICES": str(index)}
 
 
 class _RocmLikeBackend(AccelBackend):
