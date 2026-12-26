@@ -96,14 +96,18 @@ DEFAULT_IMAGE = _runner.DEFAULT_AGENT_IMAGE
 # <run>/.agent-home/claude/, which *is* the container's /root/.claude.
 # Everything else (onboarding marker /root/.claude.json, hiker shim, dependencies) is baked
 # into the image.
+# Write the hiker shim unless one is already on PATH. Non-root agent images whose
+# /usr/local/bin is not writable by the default user cannot lay it down in _SETUP;
+# create() then retries this as root.
+_HIKER_SHIM = (
+    "if ! command -v hiker >/dev/null 2>&1; then "
+    "printf '#!/bin/bash\nexec python3 -m hiker.cli.main \"$@\"\n' "
+    "> /usr/local/bin/hiker && chmod +x /usr/local/bin/hiker; fi; true"
+)
 _SETUP = (
     "mkdir -p /root/.claude/skills /root/.claude/projects "
     "/root/.codex /root/.codex/skills "
-    "/root/.gemini/antigravity-cli/skills; "
-    "if ! command -v hiker >/dev/null 2>&1 && [ -w /usr/local/bin ]; then "
-    "printf '#!/bin/sh\nexec python3 -m hiker.cli.main \"$@\"\n' "
-    "> /usr/local/bin/hiker && chmod +x /usr/local/bin/hiker; fi; "
-    "true"
+    "/root/.gemini/antigravity-cli/skills; " + _HIKER_SHIM
 )
 
 # In-repo claude settings skeleton: a template modelled on the host ~/.claude/settings.json
@@ -483,6 +487,13 @@ class ContainerManager:
         if setup.returncode != 0:
             self._log(f"container {self.name} runtime patch exited non-zero: "
                       f"{setup.stderr.strip()[:200]}")
+        # A non-root image default user cannot write /usr/local/bin; lay the shim down
+        # as root if the first pass left no hiker on PATH.
+        check = self._run(["docker", "exec", self.name, "bash", "-c",
+                           "command -v hiker >/dev/null 2>&1"])
+        if check.returncode != 0:
+            self._run(["docker", "exec", "-u", "0:0", self.name, "bash", "-lc",
+                       _HIKER_SHIM])
         memory = (f"on -> {SHARED_MEMORY_TARGET} (claude only)" if self.memory_sharing
                   else "off")
         self._log(f"agent container created {self.name} (image={self.image}, "

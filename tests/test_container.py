@@ -547,3 +547,21 @@ def test_missing_recommended_skills_are_not_mounted(tmp_path):
     (lab / "skills" / "hiker-framework" / "SKILL.md").write_text("x")
     assert C.installed_skills(lab) == ["hiker-framework"]
     assert C.installed_skills(tmp_path / "nowhere") == []
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_manager_create_hiker_shim_falls_back_to_root(tmp_path, present):
+    """Non-root agent images cannot write /usr/local/bin: when the first shim pass leaves no
+    `hiker` on PATH, create() retries it as root via `docker exec -u 0:0`."""
+    fake = _FakeRun()
+    mgr = _mgr(tmp_path, fake)
+    check = ["docker", "exec", mgr.name, "bash", "-c", "command -v hiker >/dev/null 2>&1"]
+
+    def run(argv, timeout=120):
+        fake.calls.append(argv)
+        return subprocess.CompletedProcess(argv, int(argv == check and not present), "", "err")
+
+    mgr._run = run
+    mgr.create()
+    root_shim = ["docker", "exec", "-u", "0:0", mgr.name, "bash", "-lc", C._HIKER_SHIM]
+    assert (root_shim in fake.calls) is not present

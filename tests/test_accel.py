@@ -228,6 +228,26 @@ card1,0,68702699520,0
 """
 
 
+# Recorded on Hygon BW1101 (7 x 144 GiB): MiB memory columns, float utilisation.
+HY_CSV_BW1101 = """\
+device,HCU use (%),vram Total Memory (MiB),vram Total Used Memory (MiB)
+card0,0.0,147440,2
+card1,33.4,147440,65536
+"""
+
+HY_PIDS = """\
+======================= ROCm System Management Interface =======================
+=============================== KFD PIDs ========================================
+PID: 12345
+    Process Name: python3
+    HCU Index: 1
+PID: 23456
+    Process Name: python3
+    HCU Index: 0, 1
+================================================================================
+"""
+
+
 def test_hygon_parse_csv():
     cards = A.HygonDcuBackend.parse_csv(HY_CSV)
     assert [(c.index, c.util_pct, c.mem_used_mb, c.mem_total_mb) for c in cards] == [
@@ -236,9 +256,31 @@ def test_hygon_parse_csv():
     assert A.HygonDcuBackend.parse_csv("foo,bar\n1,2\n") == []   # unknown header
 
 
-def test_hygon_docker_args():
-    args = A.HygonDcuBackend().docker_device_args(1)
-    assert "/dev/kfd" in args and "HIP_VISIBLE_DEVICES=1" in args
+def test_hygon_parse_csv_bw1101_mib_and_pids():
+    cards = A.HygonDcuBackend.parse_csv(HY_CSV_BW1101, HY_PIDS)
+    assert [(c.index, c.util_pct, c.mem_used_mb, c.mem_total_mb, c.n_procs) for c in cards] == [
+        (0, 0, 2, 147440, 1), (1, 33, 65536, 147440, 2)]
+    # PIDs are optional; no process table -> 0 processes
+    assert [c.n_procs for c in A.HygonDcuBackend.parse_csv(HY_CSV_BW1101)] == [0, 0]
+    assert A.HygonDcuBackend.parse_pids("No KFD PIDs currently running!\n") == {}
+    # GiB headers scale to MiB
+    gib = ("device,GPU use (%),VRAM Total Memory (GiB),VRAM Total Used Memory (GiB)\n"
+           "card0,5,64,1\n")
+    assert [(c.mem_used_mb, c.mem_total_mb) for c in A.HygonDcuBackend.parse_csv(gib)] == [
+        (1024, 65536)]
+
+
+def test_hygon_bw1101_backend():
+    b = A.HygonDcuBackend()
+    assert b.verified
+    assert b.profilers == ("hipprof", "rocprof", "rocprofv2")
+    assert b.dev_caps == ("--cap-add", "SYS_ADMIN")
+    assert b.agent_runtime == "runc"
+    assert b.docker_device_args(3) == [
+        "--runtime", "dcu", "-e", "DCU_VISIBLE_DEVICES=3", "--user", "0:0"]
+    # the dcu runtime renumbers the single visible card to 0
+    assert b.container_env(3) == {"HIP_VISIBLE_DEVICES": "0"}
+    assert b.host_env(3) == {"HIP_VISIBLE_DEVICES": "3"}
 
 
 # ---- Moore Threads / MetaX (nvidia-smi-like tables) ----
@@ -275,7 +317,7 @@ def test_backends_survive_missing_cli(cls, monkeypatch):
     assert b.query() == []
     assert b.describe() is None
     assert b.docker_device_args(0)          # always yields some device flags
-    assert not b.verified or cls in (A.NvidiaBackend, A.AscendBackend)
+    assert not b.verified or cls in (A.NvidiaBackend, A.AscendBackend, A.HygonDcuBackend)
 
 
 def test_describe_via_run(monkeypatch):

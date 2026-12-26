@@ -24,15 +24,15 @@ NVIDIA, 6 GiB on Ascend where idle dies keep ~3 GiB) drives the `NOT_OCCUPIED` p
 |---|---|---|---|---|
 | `nvidia` | NVIDIA | `nvidia-smi` | `CUDA_VISIBLE_DEVICES` | **verified** end to end on SM100 GPUs |
 | `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_VISIBLE_DEVICES` | **verified** on 910C (16 logical dies) |
-| `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | static tests only |
+| `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | **verified** on BW1101 (7 HCUs) |
 | `moore` | Moore Threads | `mthreads-gmi` | `MUSA_VISIBLE_DEVICES` | static tests only |
 | `metax` | MetaX | `mx-smi` | `CUDA_VISIBLE_DEVICES` (MACA) | static tests only |
 
-The backends still marked `static tests only` (`hygon`, `moore`, `metax`) parse the vendors'
-documented table/CSV output and emit the documented container flags (ROCm-style `/dev/kfd`
-+ `/dev/dri`, the Moore Threads container runtime, MetaX device nodes). They are covered by
-`tests/test_accel.py` with recorded output, but **have not been run on hardware**: treat them
-as adapter stubs and verify the parsers and docker flags on a real machine first.
+The backends still marked `static tests only` parse the vendors' documented table/CSV output
+and emit the documented container flags (the Moore Threads container runtime, MetaX device
+nodes). They are covered by `tests/test_accel.py` with recorded output, but **have not been
+run on hardware**: treat them as adapter stubs and verify the parsers and docker flags on a
+real machine first.
 
 ## Detection
 
@@ -183,6 +183,7 @@ given `workload.jsonl` subset (quick selftests, A/B retests) and keep each line'
 | `HIKER_OPS_ROOT` | custom-op directory (default `<repo>/ops`) |
 | `HIKER_AGENT_RUNTIME` | overrides `agent_runtime` for the agent container (`--runtime <rt>`) |
 | `HIKER_AGENT_DNS` | `--dns <dns-ip>` for the agent container when the host resolver is unreachable from the bridge; unset by default |
+| `HIKER_AGENT_PROXY` | outbound HTTP/HTTPS proxy URL injected into the agent container when the host needs a proxy to reach model APIs |
 | `HIKER_DEV_CAP_ADD` | `0` disables the backend's `dev_caps` in dev exec containers |
 | `HIKER_GPU_SOCKET` / `HIKER_GPU_SOCK_DIR` | for a non-default socket directory (e.g. parallel daemons) set **both**: the first is read by host-side seed/official eval, the second is mounted into the agent container at `/var/run/hiker`; setting only the first makes in-container `selftest`/`gpu-run` connect to `/tmp/hiker-gpu` and fail with `cwd is not under an allowed root` |
 
@@ -217,7 +218,9 @@ hiker run <run_dir>
 `broker.log` (official evaluation), `tasks/<task>/ledger/{selftest,submissions}.csv`,
 `summary.tsv`.
 
-## Verified example: Huawei Ascend 910C
+## Verified examples
+
+### Huawei Ascend 910C
 
 - Hardware: 8 NPUs x 2 dies = 16 logical devices numbered by `Phy-ID` in table order
   (`npu-smi info` 25.5.0), process rows keyed on `(NPU, Chip)`, idle dies ~3 GiB ->
@@ -228,3 +231,17 @@ hiker run <run_dir>
 - Task: custom op with self-contained `eval.py` and `timings.csv` baseline (metric `speedup`);
   `seed_eval: true` passes 24/24 at ~1.0, and a full run reaches an improved, gate-accepted
   score end to end on the 910C host.
+
+### Hygon DCU BW1101
+
+- Hardware: BW1101 (7 HCUs x 144 GiB, DTK 26.10); `hy-smi --csv` reports memory in MiB
+  rather than bytes.
+- Runtime: `--runtime dcu -e DCU_VISIBLE_DEVICES=<N> --user 0:0`; root is required because the
+  C-3000 KFD driver returns `HSA_STATUS_ERROR_OUT_OF_RESOURCES` for non-root containers. The
+  `dcu` runtime renumbers the single visible card to 0, so the container sees
+  `HIP_VISIBLE_DEVICES=0`; `agent_runtime = "runc"`; `dev_caps = ("--cap-add", "SYS_ADMIN")`;
+  `profilers = ("hipprof", "rocprof", "rocprofv2")`.
+- Images: non-root agent images whose `/usr/local/bin` is not writable are handled
+  automatically by `create()`'s `docker exec -u 0:0` hiker shim fallback.
+- End-to-end: verified on `Examples/scale_bias_eval` (`seed_eval: true` 2/2 at ~1.0,
+  multi-hour runs reaching gate-accepted speedups end to end on the BW1101 host).
