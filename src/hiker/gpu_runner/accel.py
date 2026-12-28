@@ -88,6 +88,10 @@ class AccelBackend(abc.ABC):
     visible_devices_env: str = ""
     #: Verified on real hardware? Only NVIDIA is; the rest are static-tested stubs.
     verified: bool = False
+    #: Extra ``docker create`` flags for the ``dev`` purpose.
+    dev_caps: tuple = ("--cap-add", "SYS_ADMIN")
+    #: Docker runtime for the agent container; empty means the image default.
+    agent_runtime: str = ""
 
     def available(self) -> bool:
         return bool(self.cli) and shutil.which(self.cli) is not None
@@ -108,7 +112,8 @@ class AccelBackend(abc.ABC):
 
     def container_env(self, index: int) -> Dict[str, str]:
         """Env vars for the container. Inside it only one card is visible, so its
-        index is always 0."""
+        index is always 0. Runtimes that do not renumber the visible card to 0 can
+        override this in a subclass."""
         return {self.visible_devices_env: "0"} if self.visible_devices_env else {}
 
     def host_env(self, index: int) -> Dict[str, str]:

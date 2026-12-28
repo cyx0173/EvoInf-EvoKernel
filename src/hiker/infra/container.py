@@ -83,7 +83,7 @@ import pathlib
 import subprocess
 from typing import Dict, List, Optional
 
-from ..gpu_runner import runner as _runner
+from ..gpu_runner import accel, runner as _runner
 from ..submit import outbox as _outbox, queue as _queue
 
 #: Agent workspace container = agent image (CuTe DSL 4.6.3 + IKET), the same one used for
@@ -91,16 +91,23 @@ from ..submit import outbox as _outbox, queue as _queue
 #: versioned tag is written in exactly one place, in runner.
 DEFAULT_IMAGE = _runner.DEFAULT_AGENT_IMAGE
 
-# In-container runtime patch: only creates directories. settings.json is no longer a symlink
-# to the host copy - create() copies it from the in-repo skeleton into
-# <run>/.agent-home/claude/, which *is* the container's /root/.claude.
-# Everything else (onboarding marker /root/.claude.json, hiker shim, dependencies) is baked
-# into the image.
+# In-container runtime patch: creates directories and ensures the `hiker` shim exists.
+# settings.json is no longer a symlink to the host copy - create() copies it from the in-repo
+# skeleton into <run>/.agent-home/claude/, which *is* the container's /root/.claude.
+# Everything else (onboarding marker /root/.claude.json, dependencies) is baked into the image.
+# Ensure the `hiker` CLI shim exists on PATH inside the agent container.
+_HIKER_SHIM = (
+    "if ! command -v hiker >/dev/null 2>&1; then "
+    "printf '#!/bin/bash\\nexec python3 -m hiker.cli.main \"$@\"\\n' > /usr/local/bin/hiker "
+    "&& chmod +x /usr/local/bin/hiker; "
+    "fi"
+)
+# Runtime patch run on every create: create state dirs (best effort) plus the hiker shim.
 _SETUP = (
-    "mkdir -p /root/.claude/skills /root/.claude/projects "
+    "(mkdir -p /root/.claude/skills /root/.claude/projects "
     "/root/.codex /root/.codex/skills "
-    "/root/.gemini/antigravity-cli/skills; "
-    "true"
+    "/root/.gemini/antigravity-cli/skills 2>/dev/null || true); "
+    + _HIKER_SHIM
 )
 
 # In-repo claude settings skeleton: a template modelled on the host ~/.claude/settings.json
@@ -237,6 +244,7 @@ def build_run_argv(
     memory_mask = home / "mask-shared-memory"  # empty dir masking repo-root shared memory when off
     ops_mask = home / "mask-ops"  # empty dir masking $LAB/ops (custom ops' baseline.py)
 
+    backend = accel.detect()
     argv: List[str] = [
         "docker", "run", "-d", "--name", name, "--ipc=host",
         "--ulimit", "memlock=-1", "--ulimit", "stack=67108864",
@@ -248,6 +256,13 @@ def build_run_argv(
         "-e", "HIKER_GPU_SOCKET=/var/run/hiker/gpu.sock",
         "-e", f"PYTHONPATH={lab}/src",
     ]
+    # Agent container runtime: HIKER_AGENT_RUNTIME overrides the backend's default.
+    rt = os.environ.get("HIKER_AGENT_RUNTIME") or backend.agent_runtime
+    if rt:
+        argv += ["--runtime", rt]
+    # Non-NVIDIA hosts must force the backend name inside the agent container.
+    if backend.name != "nvidia":
+        argv += ["-e", f"HIKER_ACCEL={backend.name}"]
     if proxy:
         # When the host can only reach the internet through a proxy, claude / codex in the
         # agent container must use it too to reach the model endpoint. Only env vars are
@@ -458,8 +473,12 @@ class ContainerManager:
             raise RuntimeError(f"docker run failed ({self.name}): {p.stderr.strip()[:500]}")
         setup = self._run(["docker", "exec", self.name, "bash", "-c", _SETUP])
         if setup.returncode != 0:
-            self._log(f"container {self.name} runtime patch exited non-zero: "
-                      f"{setup.stderr.strip()[:200]}")
+            # Non-root images cannot write /usr/local/bin: retry only the hiker shim as root.
+            shim = self._run(["docker", "exec", "-u", "0:0", self.name, "bash", "-c",
+                              _HIKER_SHIM])
+            if shim.returncode != 0:
+                self._log(f"container {self.name} runtime patch exited non-zero: "
+                          f"{shim.stderr.strip()[:200]}")
         memory = (f"on -> {SHARED_MEMORY_TARGET} (claude only)" if self.memory_sharing
                   else "off")
         self._log(f"agent container created {self.name} (image={self.image}, "
