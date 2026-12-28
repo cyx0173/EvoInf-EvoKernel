@@ -375,7 +375,7 @@ Cards are listed and exposed through the accelerator layer
 (`gpu_runner/accel.py`, see [`docs/accelerators.md`](docs/accelerators.md)):
 one backend per vendor (NVIDIA, Huawei Ascend, Hygon DCU, Moore Threads,
 MetaX) provides the card list, the model description and the docker flags that
-expose one card. Only NVIDIA is verified on hardware.
+expose one card. NVIDIA and Hygon DCU are verified on hardware.
 
 - `LEAST_OCCUPIED` (default): sort by free memory, **sharing with external
   processes allowed**.

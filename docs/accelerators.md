@@ -23,7 +23,7 @@ one `AccelBackend` subclass; the rest of the scheduler never calls a vendor CLI 
 |---|---|---|---|---|
 | `nvidia` | NVIDIA | `nvidia-smi` | `CUDA_VISIBLE_DEVICES` | **verified** end to end on SM100 GPUs |
 | `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_RT_VISIBLE_DEVICES` | static tests only |
-| `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | static tests only |
+| `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | **verified** on BW1101 |
 | `moore` | Moore Threads | `mthreads-gmi` | `MUSA_VISIBLE_DEVICES` | static tests only |
 | `metax` | MetaX | `mx-smi` | `CUDA_VISIBLE_DEVICES` (MACA) | static tests only |
 
@@ -34,6 +34,9 @@ the Moore Threads container runtime, MetaX device nodes). They are covered by
 as adapter stubs and verify the parsers and docker flags on a real machine first. Note that
 the evaluation stack itself (SOL-ExecBench, the images in `infra/`) targets CUDA; a non-NVIDIA
 deployment also needs its own images and an evaluator that runs on that stack.
+
+Hygon DCU BW1101 real-hardware details are in [`docs/pitfalls.md`](pitfalls.md) §11; the
+end-to-end flow reuses `ops/Examples/scale_bias_eval`.
 
 ## Detection
 

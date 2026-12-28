@@ -24,6 +24,7 @@ Contents:
 8. [Scoring and ledger traps](#8-scoring-and-ledger-traps)
 9. [Flow behaviors](#9-flow-behaviors)
 10. [claude `/goal` mode](#10-claude-goal-mode)
+11. [Hygon DCU BW1101](#11-hygon-dcu-bw1101)
 
 ---
 
@@ -570,3 +571,24 @@ stop.**
   that returns `{"decision": "block"}` until a deadline stored in the read-only `task/`
   directory, without any API call, and resume the same session with `--resume <session-id>`
   when the process exits early.
+
+## 11. Hygon DCU BW1101
+
+**`hy-smi` CSV reports MiB and a float utilisation.** Unlike the byte-based ROCm CSV the
+parser originally expected, BW1101 prints `device,HCU use (%),vram Total Memory (MiB),...`
+with values like `0.0`. `_RocmLikeBackend.parse_csv` scales by the header unit (MiB/MB
+as-is, GiB/GB x1024, otherwise bytes / 1<<20) and parses utilisation through `_num()`.
+
+**`--showpids` keys processes by `HCU Index`, not `device`.** Each block is `PID: <num>`
+followed by `HCU Index: <indices>` (possibly a comma list, so one process can count on
+several cards); no running processes yields `No KFD PIDs currently running!` and an empty
+map. `parse_pids()` handles both; `parse_csv(text, pids_text)` merges the per-card counts.
+
+**Non-root container users fail KFD init.** Starting a container as a non-root uid hits
+`HSA_STATUS_ERROR_OUT_OF_RESOURCES` during KFD initialisation; `HygonDcuBackend` therefore
+emits `--user 0:0` and relies on the dev container's `HIKER_CHOWN` wrapper to hand
+root-owned outputs back to the host user.
+
+**A card-less agent container fails under the host's default `dcu` runtime.** The host's
+docker default runtime is `dcu`, which expects a device; the agent container has no GPU, so
+`HygonDcuBackend.agent_runtime = "runc"` selects `runc` for it.

@@ -265,9 +265,15 @@ class _RocmLikeBackend(AccelBackend):
     visible_devices_env = "HIP_VISIBLE_DEVICES"
 
     @staticmethod
-    def parse_csv(text: str) -> List[CardInfo]:
-        """Parse ``--showmeminfo vram --showuse --csv``-style output:
-        header ``device,GPU use (%),VRAM Total Memory (B),VRAM Total Used Memory (B)``."""
+    def parse_csv(text: str, pids: Optional[Dict[int, int]] = None) -> List[CardInfo]:
+        """Parse ``--showmeminfo vram --showuse --csv``-style output::
+
+            device,GPU use (%),VRAM Total Memory (B),VRAM Total Used Memory (B)
+            device,HCU use (%),vram Total Memory (MiB),vram Total Used Memory (MiB)
+
+        (the second is Hygon BW1101, which reports MiB and a float utilisation).
+        Memory columns follow their header unit: MiB/MB as-is, GiB/GB x1024,
+        otherwise bytes / 1<<20. ``pids`` maps card index to process count."""
         lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
         if not lines:
             return []
@@ -283,19 +289,28 @@ class _RocmLikeBackend(AccelBackend):
         i_tot, i_used = col("total", "memory"), col("used")
         if None in (i_dev, i_use, i_tot, i_used):
             return []
+        # Convert the memory columns to MiB using the header's unit.
+        mem_header = header[i_tot]
+        if "(mib)" in mem_header or "(mb)" in mem_header:
+            mul, div = 1, 1
+        elif "(gib)" in mem_header or "(gb)" in mem_header:
+            mul, div = 1024, 1
+        else:
+            mul, div = 1, 1 << 20
+        pids = pids or {}
         cards = []
         for ln in lines[1:]:
             p = [x.strip() for x in ln.split(",")]
             try:
                 idx = _num(p[i_dev])
-                total = int(p[i_tot]) // (1 << 20)
-                used = int(p[i_used]) // (1 << 20)
+                total = int(float(p[i_tot])) * mul // div
+                used = int(float(p[i_used])) * mul // div
                 util = _num(p[i_use]) or 0
             except (IndexError, ValueError, TypeError):
                 continue
             if idx is None:
                 continue
-            cards.append(CardInfo(idx, total - used, used, total, util))
+            cards.append(CardInfo(idx, total - used, used, total, util, pids.get(idx, 0)))
         return sorted(cards, key=lambda c: c.index)
 
     def query(self) -> List[CardInfo]:
@@ -320,11 +335,51 @@ class _RocmLikeBackend(AccelBackend):
 
 
 class HygonDcuBackend(_RocmLikeBackend):
-    """Hygon DCU (``hy-smi``, ROCm/DTK compatible)."""
+    """Hygon DCU (``hy-smi``, ROCm/DTK compatible).
+
+    Verified on BW1101 (7 x 144 GiB, DTK 26.10): the CSV reports MiB and a float
+    utilisation, ``--showpids`` keys processes by ``HCU Index``, and the docker
+    ``dcu`` runtime passes the selected card through and renumbers it to 0."""
 
     name = "hygon"
     vendor = "Hygon DCU"
     cli = "hy-smi"
+    verified = True
+    agent_runtime = "runc"
+
+    @staticmethod
+    def parse_pids(pids_text: str) -> Dict[int, int]:
+        """Process count per card from ``hy-smi --showpids`` blocks: ``PID: <num>``
+        followed by ``HCU Index: <indices>`` (``No KFD PIDs currently running!`` -> {})."""
+        counts: Dict[int, int] = {}
+        in_pid = False
+        for line in pids_text.splitlines():
+            if "PID:" in line:
+                in_pid = True
+                continue
+            # Each process block ends with one "HCU Index: ..." line listing its cards.
+            if in_pid and "HCU Index:" in line:
+                m = re.search(r"HCU Index:\s*([0-9,\s]+)", line)
+                for idx in re.findall(r"\d+", m.group(1) if m else ""):
+                    counts[int(idx)] = counts.get(int(idx), 0) + 1
+                in_pid = False
+        return counts
+
+    @classmethod
+    def parse_csv(cls, text: str, pids_text: str = "") -> List[CardInfo]:
+        return super().parse_csv(text, cls.parse_pids(pids_text) if pids_text else None)
+
+    def query(self) -> List[CardInfo]:
+        return self.parse_csv(
+            _run([self.cli, "--showmeminfo", "vram", "--showuse", "--csv"]),
+            _run([self.cli, "--showpids"]),
+        )
+
+    def docker_device_args(self, index: int) -> List[str]:
+        # The dcu runtime maps DCU_VISIBLE_DEVICES' card and renumbers it to 0; root is
+        # needed for KFD init in a non-root image.
+        return ["--runtime", "dcu", "-e", f"DCU_VISIBLE_DEVICES={index}",
+                "--user", "0:0"]
 
 
 class _GmiTableBackend(AccelBackend):

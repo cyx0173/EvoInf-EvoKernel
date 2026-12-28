@@ -93,18 +93,76 @@ card0,12,68702699520,1073741824
 card1,0,68702699520,0
 """
 
+# Recorded on Hygon BW1101 (7 x 144 GiB): MiB memory columns, float utilisation.
+HY_CSV_BW1101 = """\
+device,HCU use (%),vram Total Memory (MiB),vram Total Used Memory (MiB)
+card0,0.0,147440,2
+card1,33.4,147440,65536
+"""
 
-def test_hygon_parse_csv():
+HY_PIDS = """\
+======================= ROCm System Management Interface =======================
+=============================== KFD PIDs ========================================
+PID: 12345
+    Process Name: python3
+    HCU Index: 1
+PID: 23456
+    Process Name: python3
+    HCU Index: 0, 1
+================================================================================
+"""
+
+
+# Hygon BW1101: MiB memory columns, float utilisation, --showpids keyed by HCU Index.
+def test_hygon_parse_csv_units_and_pids():
     cards = A.HygonDcuBackend.parse_csv(HY_CSV)
     assert [(c.index, c.util_pct, c.mem_used_mb, c.mem_total_mb) for c in cards] == [
         (0, 12, 1024, 65520), (1, 0, 0, 65520)]
     assert A.HygonDcuBackend.parse_csv("") == []
     assert A.HygonDcuBackend.parse_csv("foo,bar\n1,2\n") == []   # unknown header
+    cards = A.HygonDcuBackend.parse_csv(HY_CSV_BW1101, HY_PIDS)
+    assert [(c.index, c.util_pct, c.mem_used_mb, c.mem_total_mb, c.n_procs) for c in cards] == [
+        (0, 0, 2, 147440, 1), (1, 33, 65536, 147440, 2)]
+    # PIDs are optional; no process table -> 0 processes; empty --showpids -> {}.
+    assert [c.n_procs for c in A.HygonDcuBackend.parse_csv(HY_CSV_BW1101)] == [0, 0]
+    assert A.HygonDcuBackend.parse_pids("No KFD PIDs currently running!\n") == {}
+    # GiB headers scale to MiB.
+    gib = ("device,GPU use (%),VRAM Total Memory (GiB),VRAM Total Used Memory (GiB)\n"
+           "card0,5,64,1\n")
+    assert [(c.mem_used_mb, c.mem_total_mb) for c in A.HygonDcuBackend.parse_csv(gib)] == [
+        (1024, 65536)]
 
 
-def test_hygon_docker_args():
-    args = A.HygonDcuBackend().docker_device_args(1)
-    assert "/dev/kfd" in args and "HIP_VISIBLE_DEVICES=1" in args
+def test_hygon_bw1101_backend_hooks_and_docker_args():
+    b = A.HygonDcuBackend()
+    assert b.verified
+    assert b.dev_caps == ("--cap-add", "SYS_ADMIN") and b.agent_runtime == "runc"
+    assert b.docker_device_args(3) == [
+        "--runtime", "dcu", "-e", "DCU_VISIBLE_DEVICES=3", "--user", "0:0"]
+    # The dcu runtime renumbers the single visible card to 0.
+    assert b.container_env(3) == {"HIP_VISIBLE_DEVICES": "0"}
+    assert b.host_env(3) == {"HIP_VISIBLE_DEVICES": "3"}
+
+
+def test_hygon_runner_docker_cmd_clears_visible_envs(tmp_path, monkeypatch):
+    from hiker.gpu_runner import runner as R
+    monkeypatch.setenv("HIKER_ROOT", str(tmp_path))
+    monkeypatch.delenv("HIKER_BENCH_REPO", raising=False)
+    monkeypatch.delenv("HIKER_BENCH_SRC", raising=False)
+    monkeypatch.setattr(A, "detect", lambda refresh=False: A.HygonDcuBackend())
+    args = R.build_docker_cmd(["true"], gpu=2, cwd=tmp_path, env={
+        "CUDA_VISIBLE_DEVICES": "9", "DCU_VISIBLE_DEVICES": "8",
+        "ROCR_VISIBLE_DEVICES": "7", "HIP_VISIBLE_DEVICES": "6",
+        "ASCEND_RT_VISIBLE_DEVICES": "5", "OMP_NUM_THREADS": "4"})
+    assert "--runtime" in args and args[args.index("--runtime") + 1] == "dcu"
+    assert "--user" in args and args[args.index("--user") + 1] == "0:0"
+    vals = [args[i] for i in range(1, len(args)) if args[i - 1] == "-e"]
+    # The dcu runtime exposes card 2 as HIP_VISIBLE_DEVICES=0; stale vars are scrubbed.
+    assert "HIP_VISIBLE_DEVICES=0" in vals and "OMP_NUM_THREADS=4" in vals
+    for leaked in ("CUDA_VISIBLE_DEVICES=9", "DCU_VISIBLE_DEVICES=8",
+                   "ROCR_VISIBLE_DEVICES=7", "HIP_VISIBLE_DEVICES=6",
+                   "ASCEND_RT_VISIBLE_DEVICES=5"):
+        assert leaked not in vals
 
 
 # ---- Moore Threads / MetaX (nvidia-smi-like tables) ----
@@ -141,7 +199,7 @@ def test_backends_survive_missing_cli(cls, monkeypatch):
     assert b.query() == []
     assert b.describe() is None
     assert b.docker_device_args(0)          # always yields some device flags
-    assert not b.verified or cls is A.NvidiaBackend
+    assert not b.verified or cls in (A.NvidiaBackend, A.HygonDcuBackend)
 
 
 def test_describe_via_run(monkeypatch):
@@ -195,5 +253,7 @@ def test_detect_env_override(monkeypatch):
 
 def test_backend_hook_defaults_match_nvidia():
     for cls in A.BACKENDS.values():
+        if cls is A.HygonDcuBackend:
+            continue  # covered above
         assert cls.dev_caps == ("--cap-add", "SYS_ADMIN")
         assert cls.agent_runtime == ""
