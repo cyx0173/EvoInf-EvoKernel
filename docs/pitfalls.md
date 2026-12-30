@@ -24,7 +24,6 @@ Contents:
 8. [Scoring and ledger traps](#8-scoring-and-ledger-traps)
 9. [Flow behaviors](#9-flow-behaviors)
 10. [claude `/goal` mode](#10-claude-goal-mode)
-11. [Ascend 910C](#11-ascend-910c)
 
 ---
 
@@ -571,29 +570,3 @@ stop.**
   that returns `{"decision": "block"}` until a deadline stored in the read-only `task/`
   directory, without any API call, and resume the same session with `--resume <session-id>`
   when the process exits early.
-
-## 11. Ascend 910C
-
-**910C is two dies per NPU, numbered in table order.** `npu-smi info` (25.5.0) prints a head
-row `<npu> <name>` and a body row `<chip> <phy-id> | bus-id | ...` for each die; the logical
-device index is the `Phy-ID` (0..15 for 8 NPUs), not the physical NPU number. The process
-table below is keyed on `(NPU, Chip)` and its rows look like die rows, so the parser splits
-at the `Process id` header (`AscendBackend._parse_rows`). 910B3 prints one die per NPU with
-only a chip column; both layouts are covered in `tests/test_accel.py`.
-
-**An idle 910C die still holds ~3 GiB.** The driver keeps a baseline allocation, which is
-above `CardInfo`'s default 1024 MiB threshold, so `NOT_OCCUPIED` filters out even free dies;
-use the default `LEAST_OCCUPIED` policy on 910C.
-
-**Exposing a die needs `--group-add`.** Under `--runtime ascend`, `--device /dev/davinci<N>`
-alone is not enough for a non-root container user: the device node's gid must be granted
-(`--group-add <gid>` from `os.stat(node).st_gid`), and only management nodes that exist on
-the host (`/dev/davinci_manager`, `/dev/devmm_svm`, `/dev/hisi_hdc`) are mounted. The runtime
-does not renumber the visible die to `0`, so the container gets the **host** index via
-`-e ASCEND_VISIBLE_DEVICES=<index>` (`container_env()` returns `{}`).
-
-**The `ascend` dockerd rejects `--cap-add SYS_ADMIN`.** Dev exec containers use the backend's
-`dev_caps`, which is `()` on Ascend; they remain root and profiling works without the cap.
-The host dockerd's default runtime is also `ascend`, so the GPU-less agent workspace
-container must run with `--runtime runc` (`AscendBackend.agent_runtime`), otherwise it fails
-to start.

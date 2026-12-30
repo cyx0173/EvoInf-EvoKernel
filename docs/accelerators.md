@@ -35,9 +35,6 @@ as adapter stubs and verify the parsers and docker flags on a real machine first
 the evaluation stack itself (SOL-ExecBench, the images in `infra/`) targets CUDA; a non-NVIDIA
 deployment also needs its own images and an evaluator that runs on that stack.
 
-Ascend 910C real-hardware details (die numbering, idle memory, `--group-add`, dockerd
-runtime/caps) are in [`docs/pitfalls.md`](pitfalls.md) §11.
-
 ## Detection
 
 `accel.detect()` (cached per process):
