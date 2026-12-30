@@ -29,13 +29,13 @@ one `AccelBackend` subclass; the rest of the scheduler never calls a vendor CLI 
 
 The non-NVIDIA backends parse the vendors' documented table/CSV output and emit the
 documented container flags (Ascend docker runtime devices, ROCm-style `/dev/kfd` + `/dev/dri`,
-the Moore Threads container runtime, MetaX device nodes). They are covered by
-`tests/test_accel.py` with recorded output, but **have not been run on hardware**: treat them
-as adapter stubs and verify the parsers and docker flags on a real machine first. Note that
+the Moore Threads container runtime, MetaX device nodes). The parser tests in
+`tests/test_accel.py` use recorded output. For backends marked static tests only, verify
+the parser and Docker flags on a real machine before running an experiment. Note that
 the evaluation stack itself (SOL-ExecBench, the images in `infra/`) targets CUDA; a non-NVIDIA
 deployment also needs its own images and an evaluator that runs on that stack.
 
-The Hygon DCU BW1101 end-to-end flow reuses `ops/Examples/scale_bias_eval`.
+For a DTK PyTorch example, see [hy_rmsnorm](../ops/Custom/hy_rmsnorm/).
 
 ## Detection
 
