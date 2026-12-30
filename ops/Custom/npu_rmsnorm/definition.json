@@ -1,0 +1,17 @@
+{
+    "name": "rmsnorm_bf16",
+    "description": "RMSNorm over the last dimension: y = x / sqrt(mean(x^2) + eps) * weight, bf16 in and out, fp32 accumulation.",
+    "axes": {
+        "rows": {"type": "var", "description": "Number of rows (tokens)"},
+        "hidden": {"type": "var", "description": "Hidden size (normalized dimension)"}
+    },
+    "custom_inputs_entrypoint": "get_inputs",
+    "inputs": {
+        "x": {"shape": ["rows", "hidden"], "dtype": "bfloat16", "description": "Input activations"},
+        "weight": {"shape": ["hidden"], "dtype": "bfloat16", "description": "Per-channel scale"},
+        "eps": {"shape": null, "dtype": "float32", "description": "Numerical epsilon"}
+    },
+    "outputs": {
+        "y": {"shape": ["rows", "hidden"], "dtype": "bfloat16", "description": "Normalized output"}
+    }
+}

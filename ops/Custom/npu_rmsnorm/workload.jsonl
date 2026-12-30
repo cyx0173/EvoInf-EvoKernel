@@ -1,0 +1,4 @@
+{"uuid": "rmsnorm-4096x4096", "axes": {"rows": 4096, "hidden": 4096}, "inputs": {"x": {"type": "custom"}, "weight": {"type": "custom"}, "eps": {"type": "custom"}}, "tolerance": {"max_atol": 0.02, "max_rtol": 0.02}}
+{"uuid": "rmsnorm-16384x4096", "axes": {"rows": 16384, "hidden": 4096}, "inputs": {"x": {"type": "custom"}, "weight": {"type": "custom"}, "eps": {"type": "custom"}}, "tolerance": {"max_atol": 0.02, "max_rtol": 0.02}}
+{"uuid": "rmsnorm-8192x8192", "axes": {"rows": 8192, "hidden": 8192}, "inputs": {"x": {"type": "custom"}, "weight": {"type": "custom"}, "eps": {"type": "custom"}}, "tolerance": {"max_atol": 0.02, "max_rtol": 0.02}}
+{"uuid": "rmsnorm-32768x2048", "axes": {"rows": 32768, "hidden": 2048}, "inputs": {"x": {"type": "custom"}, "weight": {"type": "custom"}, "eps": {"type": "custom"}}, "tolerance": {"max_atol": 0.02, "max_rtol": 0.02}}

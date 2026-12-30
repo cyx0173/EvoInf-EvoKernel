@@ -22,16 +22,16 @@ one `AccelBackend` subclass; the rest of the scheduler never calls a vendor CLI 
 | `HIKER_ACCEL` | Vendor | CLI | Visible-devices variable | Status |
 |---|---|---|---|---|
 | `nvidia` | NVIDIA | `nvidia-smi` | `CUDA_VISIBLE_DEVICES` | **verified** end to end on SM100 GPUs |
-| `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_RT_VISIBLE_DEVICES` | **verified** on 910C |
+| `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_RT_VISIBLE_DEVICES` | **verified** on 910C ([npu_rmsnorm](../ops/Custom/npu_rmsnorm/)) |
 | `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | static tests only |
 | `moore` | Moore Threads | `mthreads-gmi` | `MUSA_VISIBLE_DEVICES` | static tests only |
 | `metax` | MetaX | `mx-smi` | `CUDA_VISIBLE_DEVICES` (MACA) | static tests only |
 
 The non-NVIDIA backends parse the vendors' documented table/CSV output and emit the
 documented container flags (Ascend docker runtime devices, ROCm-style `/dev/kfd` + `/dev/dri`,
-the Moore Threads container runtime, MetaX device nodes). They are covered by
-`tests/test_accel.py` with recorded output, but **have not been run on hardware**: treat them
-as adapter stubs and verify the parsers and docker flags on a real machine first. Note that
+the Moore Threads container runtime, MetaX device nodes). The parser tests in
+`tests/test_accel.py` use recorded output. For backends marked static tests only, verify
+the parser and Docker flags on a real machine before running an experiment. Note that
 the evaluation stack itself (SOL-ExecBench, the images in `infra/`) targets CUDA; a non-NVIDIA
 deployment also needs its own images and an evaluator that runs on that stack.
 
