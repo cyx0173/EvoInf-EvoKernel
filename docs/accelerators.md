@@ -35,8 +35,7 @@ as adapter stubs and verify the parsers and docker flags on a real machine first
 the evaluation stack itself (SOL-ExecBench, the images in `infra/`) targets CUDA; a non-NVIDIA
 deployment also needs its own images and an evaluator that runs on that stack.
 
-Hygon DCU BW1101 real-hardware details are in [`docs/pitfalls.md`](pitfalls.md) §11; the
-end-to-end flow reuses `ops/Examples/scale_bias_eval`.
+The Hygon DCU BW1101 end-to-end flow reuses `ops/Examples/scale_bias_eval`.
 
 ## Detection
 
