@@ -22,8 +22,8 @@ one `AccelBackend` subclass; the rest of the scheduler never calls a vendor CLI 
 | `HIKER_ACCEL` | Vendor | CLI | Visible-devices variable | Status |
 |---|---|---|---|---|
 | `nvidia` | NVIDIA | `nvidia-smi` | `CUDA_VISIBLE_DEVICES` | **verified** end to end on SM100 GPUs |
-| `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_RT_VISIBLE_DEVICES` | static tests only |
 | `hygon` | Hygon DCU | `hy-smi` | `HIP_VISIBLE_DEVICES` | **verified** on BW1101 |
+| `ascend` | Huawei Ascend NPU | `npu-smi` | `ASCEND_RT_VISIBLE_DEVICES` | **verified** on 910C ([npu_rmsnorm](../ops/Custom/npu_rmsnorm/)) |
 | `moore` | Moore Threads | `mthreads-gmi` | `MUSA_VISIBLE_DEVICES` | static tests only |
 | `metax` | MetaX | `mx-smi` | `CUDA_VISIBLE_DEVICES` (MACA) | static tests only |
 
