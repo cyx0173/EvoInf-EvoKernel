@@ -1,7 +1,7 @@
 """Accelerator backend detection and parsers (hermetic: no vendor CLI is executed).
 
-Only NVIDIA runs on real hardware; every other backend is pinned here by feeding
-recorded/documented CLI output through its parser.
+NVIDIA and Huawei Ascend are verified on real hardware; the other backends are pinned
+here by feeding recorded/documented CLI output through their parsers.
 """
 
 import pytest
@@ -50,7 +50,7 @@ def test_nvidia_container_and_host_env():
     assert b.verified
 
 
-# ---- Huawei Ascend (npu-smi info, documented layout) ----
+# ---- Huawei Ascend (npu-smi info, 910B3 + 910C layouts verified on card) ----
 
 NPU_INFO = """\
 +------------------------------------------------------------------------------------------------+
@@ -67,22 +67,97 @@ NPU_INFO = """\
 +===========================+===============+====================================================+
 """
 
+# Recorded on a 910C host (npu-smi 25.5.0): 2 NPUs x 2 dies, the second die + process table.
+NPU_INFO_910C = """\
++------------------------------------------------------------------------------------------------+
+| npu-smi 25.5.0                   Version: 25.5.0                                               |
++---------------------------+---------------+----------------------------------------------------+
+| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
+| Chip  Phy-ID              | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
++===========================+===============+====================================================+
+| 0     Ascend910           | OK            | 168.4       41                0    / 0             |
+| 0     0                   | 0000:9D:00.0  | 0           0    / 0          3222 / 65536         |
++------------------------------------------------------------------------------------------------+
+| 0     Ascend910           | OK            | -           43                0    / 0             |
+| 1     1                   | 0000:9F:00.0  | 0           0    / 0          2890 / 65536         |
++===========================+===============+====================================================+
+| 1     Ascend910           | OK            | 169.4       41                0    / 0             |
+| 0     2                   | 0000:99:00.0  | 87          0    / 0          3203 / 65536         |
++------------------------------------------------------------------------------------------------+
+| 1     Ascend910           | OK            | -           43                0    / 0             |
+| 1     3                   | 0000:9B:00.0  | 0           0    / 0          2880 / 65536         |
++===========================+===============+====================================================+
++---------------------------+---------------+----------------------------------------------------+
+| NPU     Chip              | Process id    | Process name             | Process memory(MB)      |
++===========================+===============+====================================================+
+| 0       0                 | 440066        | VLLMWorker_DP            | 59793                   |
++===========================+===============+====================================================+
+| 1       1                 | 555555        | Worker_2                 | 4096                    |
++===========================+===============+====================================================+
+"""
 
-def test_ascend_parse_info():
+
+# 910B3: one die per NPU; 910C: two dies per NPU plus a process table keyed on (NPU, Chip).
+def test_ascend_parse_info_both_layouts():
     cards = A.AscendBackend.parse_info(NPU_INFO)
-    assert [(c.index, c.mem_used_mb, c.mem_total_mb, c.util_pct) for c in cards] == [
-        (0, 3381, 65536, 0), (1, 60000, 65536, 87)]
+    assert [(c.index, c.mem_used_mb, c.mem_total_mb, c.util_pct, c.n_procs) for c in cards] == [
+        (0, 3381, 65536, 0, 0), (1, 60000, 65536, 87, 0)]
     m = A.AscendBackend.parse_model(NPU_INFO)
     assert (m.name, m.arch, m.mem_gb, m.count) == ("Ascend 910B3", "Ascend910B3", 64, 2)
+    cards = A.AscendBackend.parse_info(NPU_INFO_910C)
+    # 4 dies: index = Phy-ID; processes key on (NPU, Chip), NOT on Phy-ID.
+    assert [(c.index, c.mem_used_mb, c.mem_total_mb, c.util_pct, c.n_procs) for c in cards] == [
+        (0, 3222, 65536, 0, 1), (1, 2890, 65536, 0, 0),
+        (2, 3203, 65536, 87, 0), (3, 2880, 65536, 0, 1)]
+    assert cards[0].occupied and cards[1].occupied  # ~3 GiB idle baseline > 1024 MiB
+    m = A.AscendBackend.parse_model(NPU_INFO_910C)
+    assert (m.name, m.arch, m.mem_gb, m.count) == ("Ascend910", "Ascend910", 64, 4)
     assert A.AscendBackend.parse_model("") is None
 
 
-def test_ascend_docker_args_expose_one_npu():
+def test_ascend_docker_args_and_env(monkeypatch):
     b = A.AscendBackend()
-    args = b.docker_device_args(1)
-    assert "/dev/davinci1" in args and "/dev/davinci0" not in args
-    assert "ASCEND_VISIBLE_DEVICES=1" in args
-    assert b.container_env(1) == {"ASCEND_RT_VISIBLE_DEVICES": "0"}
+    # Backend hooks: no dev capabilities, runc agent runtime, hardware-verified.
+    assert (b.visible_devices_env, b.agent_runtime, b.dev_caps, b.verified) == (
+        "ASCEND_RT_VISIBLE_DEVICES", "runc", (), True)
+    # The runtime does not renumber: docker_device_args passes the host chip index and
+    # container_env leaves the base default (index 0) unused.
+    assert b.container_env(13) == {}
+    assert b.host_env(13) == {"ASCEND_RT_VISIBLE_DEVICES": "13"}
+    args = b.docker_device_args(13)
+    assert args[:6] == ["--runtime", "ascend", "-e", "ASCEND_VISIBLE_DEVICES=13",
+                        "--device", "/dev/davinci13"]
+    assert "/dev/davinci0" not in args
+    # Existing management nodes are mounted and the card node's gid is granted.
+    import os as _os
+    real_exists = _os.path.exists
+    monkeypatch.setattr(A.os.path, "exists",
+                        lambda p: p in ("/dev/davinci_manager", "/dev/devmm_svm",
+                                        "/dev/hisi_hdc") or real_exists(p))
+    monkeypatch.setattr(A.os, "stat", lambda p: type("S", (), {"st_gid": 1000})())
+    args = b.docker_device_args(3)
+    assert "--group-add" in args and args[args.index("--group-add") + 1] == "1000"
+    assert all(n in args for n in ("/dev/davinci_manager", "/dev/devmm_svm", "/dev/hisi_hdc"))
+    # A missing card node does not raise and yields no group-add.
+    monkeypatch.setattr(A.os, "stat", lambda p: (_ for _ in ()).throw(OSError("no node")))
+    args = b.docker_device_args(3)
+    assert "--group-add" not in args and "/dev/davinci3" in args
+
+
+def test_ascend_runner_clears_visible_env_and_omits_cap_add(monkeypatch, tmp_path):
+    from hiker.gpu_runner import runner as R
+    monkeypatch.setenv("HIKER_ROOT", str(tmp_path))
+    for k in ("HIKER_BENCH_REPO", "HIKER_BENCH_SRC", "HIKER_DEV_CAP_ADD"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("HIKER_ACCEL", "ascend")
+    A.reset_cache()
+    args = R.build_docker_cmd(["true"], gpu=3, cwd=tmp_path, purpose=R.PURPOSE_DEV,
+                              env={"ASCEND_RT_VISIBLE_DEVICES": "0",
+                                   "CUDA_VISIBLE_DEVICES": "1"})
+    assert "ASCEND_RT_VISIBLE_DEVICES=0" not in args and "CUDA_VISIBLE_DEVICES=1" not in args
+    assert "ASCEND_VISIBLE_DEVICES=3" in args
+    # The Ascend dockerd rejects capability settings -> no --cap-add in dev containers.
+    assert "--cap-add" not in args and "SYS_ADMIN" not in args
 
 
 # ---- Hygon DCU (hy-smi, rocm-smi compatible CSV) ----
@@ -141,7 +216,7 @@ def test_backends_survive_missing_cli(cls, monkeypatch):
     assert b.query() == []
     assert b.describe() is None
     assert b.docker_device_args(0)          # always yields some device flags
-    assert not b.verified or cls is A.NvidiaBackend
+    assert not b.verified or cls in (A.NvidiaBackend, A.AscendBackend)
 
 
 def test_describe_via_run(monkeypatch):
@@ -195,5 +270,7 @@ def test_detect_env_override(monkeypatch):
 
 def test_backend_hook_defaults_match_nvidia():
     for cls in A.BACKENDS.values():
+        if cls is A.AscendBackend:
+            continue  # covered by the Ascend tests above
         assert cls.dev_caps == ("--cap-add", "SYS_ADMIN")
         assert cls.agent_runtime == ""
