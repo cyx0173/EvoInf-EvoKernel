@@ -53,7 +53,9 @@ deployment also needs its own images and an evaluator that runs on that stack.
 1. Subclass `AccelBackend` in `accel.py`: set `name`, `vendor`, `cli`, `visible_devices_env`;
    implement `query()`, `describe()` and `docker_device_args()`. Keep parsing in static methods
    so it can be tested on recorded output, and never let a CLI failure raise (`_run()` returns
-   `""`).
+   `""`). Optional overrides (defaults match NVIDIA): `dev_caps` (extra flags for `dev` exec
+   containers) and `agent_runtime` (docker `--runtime` for the agent container; host-side
+   `HIKER_AGENT_RUNTIME` overrides it).
 2. Register it in `BACKENDS`.
 3. Add recorded CLI output and parser tests to `tests/test_accel.py`.
 4. Add the variable to `runner.ENV_ALLOW` if callers may pass it through.

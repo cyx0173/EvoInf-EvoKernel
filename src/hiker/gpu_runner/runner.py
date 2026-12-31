@@ -336,7 +336,8 @@ def _purpose_args(purpose: str, rw_paths: Sequence[pathlib.Path]) -> List[str]:
     """
     if purpose != PURPOSE_DEV:
         return ["--ipc=host", "--network", "none"]
-    args = ["--user", "0:0", "--cap-add", "SYS_ADMIN", "--shm-size", DEV_SHM_SIZE,
+    # Backend-supplied dev capabilities (NVIDIA: --cap-add SYS_ADMIN for ncu).
+    args = ["--user", "0:0", *accel.detect().dev_caps, "--shm-size", DEV_SHM_SIZE,
             "--network", "none", "--entrypoint", "/bin/bash"]
     uid, gid = os.getuid(), os.getgid()
     if uid != 0:
@@ -369,8 +370,11 @@ def build_docker_cmd(
         args += ["-v", f"{path}:{path}" + (":ro" if ro else "")]
     for path in readonly_overlays(cwd):
         args += ["--mount", f"type=bind,source={path},target={path},readonly"]
-    # Only one card is visible in the exec container, so its index is always 0
     safe_env = {k: v for k, v in env.items() if k in ENV_ALLOW}
+    # Drop visible-devices vars for all registered backends before the active backend sets its own.
+    for cls in accel.BACKENDS.values():
+        if cls.visible_devices_env:
+            safe_env.pop(cls.visible_devices_env, None)
     safe_env.update(accel.detect().container_env(gpu))
     safe_env.setdefault("SOLEXECBENCH_CACHE_PATH", CONTAINER_CACHE)
     for k, v in safe_env.items():

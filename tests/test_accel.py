@@ -189,3 +189,11 @@ def test_detect_env_override(monkeypatch):
     monkeypatch.setenv(A.ACCEL_ENV, "tpu")
     with pytest.raises(ValueError, match="unknown backend"):
         A.detect(refresh=True)
+
+
+# ---- backend hook defaults ----
+
+def test_backend_hook_defaults_match_nvidia():
+    for cls in A.BACKENDS.values():
+        assert cls.dev_caps == ("--cap-add", "SYS_ADMIN")
+        assert cls.agent_runtime == ""

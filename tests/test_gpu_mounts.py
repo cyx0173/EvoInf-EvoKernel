@@ -186,3 +186,34 @@ def test_dev_wrapper_forwards_term_and_waits(tmp_path):
     time.sleep(0.5)
     p.send_signal(signal.SIGTERM)
     assert p.wait(timeout=10) == 5 and flag.exists()
+
+
+
+# ---- multi-accelerator hooks in the runner ----
+
+def test_runner_backend_dev_caps(monkeypatch):
+    from hiker.gpu_runner import accel as A
+
+    class _Other(A.NvidiaBackend):
+        name = "other"
+        dev_caps = ("--cap-add", "OTHER_CAP")
+
+    # dev_caps are injected into dev containers only.
+    dev = R._purpose_args(R.PURPOSE_DEV, [])
+    assert dev[dev.index("--cap-add") + 1] == "SYS_ADMIN"
+    monkeypatch.setattr(A, "detect", lambda refresh=False: _Other())
+    dev = R._purpose_args(R.PURPOSE_DEV, [])
+    assert dev[dev.index("--cap-add") + 1] == "OTHER_CAP" and "SYS_ADMIN" not in dev
+    assert "--cap-add" not in R._purpose_args(R.PURPOSE_EVAL, [])
+
+
+def test_runner_scrubs_visible_device_envs(fake_tree):
+    # build_docker_cmd clears other vendors' leftovers before applying the active backend's.
+    env = {"CUDA_VISIBLE_DEVICES": "9", "ASCEND_RT_VISIBLE_DEVICES": "7",
+           "HIP_VISIBLE_DEVICES": "6", "MUSA_VISIBLE_DEVICES": "5", "OMP_NUM_THREADS": "4"}
+    args = R.build_docker_cmd(["true"], gpu=2, cwd=fake_tree / "runs", env=env)
+    vals = [args[i + 1] for i, a in enumerate(args) if a == "-e"]
+    assert vals.count("CUDA_VISIBLE_DEVICES=0") == 1
+    assert "OMP_NUM_THREADS=4" in vals
+    assert not any(v.startswith(("CUDA_VISIBLE_DEVICES=9", "ASCEND_RT_VISIBLE_DEVICES=",
+                                "HIP_VISIBLE_DEVICES=", "MUSA_VISIBLE_DEVICES=")) for v in vals)

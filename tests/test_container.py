@@ -547,3 +547,73 @@ def test_missing_recommended_skills_are_not_mounted(tmp_path):
     (lab / "skills" / "hiker-framework" / "SKILL.md").write_text("x")
     assert C.installed_skills(lab) == ["hiker-framework"]
     assert C.installed_skills(tmp_path / "nowhere") == []
+
+
+
+# ---- multi-accelerator hooks ----
+
+def _argv_envs(argv):
+    return [argv[i] for i in range(1, len(argv)) if argv[i - 1] == "-e"]
+
+
+def test_build_run_argv_accel_hooks(tmp_path, monkeypatch):
+    from hiker.gpu_runner import accel as A
+
+    class _Rt(A.NvidiaBackend):
+        name = "rtvendor"
+        agent_runtime = "myrt"
+
+    lab = tmp_path / "lab"
+    run_dir = lab / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    bench = tmp_path / "b"
+    bench.mkdir()
+    monkeypatch.delenv("HIKER_AGENT_RUNTIME", raising=False)
+    # NVIDIA default: no runtime override, no HIKER_ACCEL, benchmark mounts unchanged.
+    argv = C.build_run_argv("n", run_dir, lab=lab, bench_repo=bench)
+    assert "--runtime" not in argv and not any(a.startswith("HIKER_ACCEL=") for a in argv)
+    assert f"{bench.resolve()}:/sol-execbench:ro" in argv
+    # Non-NVIDIA backend: HIKER_ACCEL is injected for the in-container detector.
+    monkeypatch.setattr(A, "detect", lambda refresh=False: A.AscendBackend())
+    argv = C.build_run_argv("n", run_dir, lab=lab, bench_repo=bench)
+    assert "HIKER_ACCEL=ascend" in _argv_envs(argv)
+    # agent_runtime hook applies unless HIKER_AGENT_RUNTIME overrides it.
+    monkeypatch.setattr(A, "detect", lambda refresh=False: _Rt())
+    argv = C.build_run_argv("n", run_dir, lab=lab, bench_repo=bench)
+    assert argv[argv.index("--runtime") + 1] == "myrt"
+    assert "HIKER_ACCEL=rtvendor" in _argv_envs(argv)
+    monkeypatch.setenv("HIKER_AGENT_RUNTIME", "hostrt")
+    argv = C.build_run_argv("n", run_dir, lab=lab, bench_repo=bench)
+    assert argv[argv.index("--runtime") + 1] == "hostrt"
+
+
+@pytest.mark.parametrize("setup_rc,shim_rc,expect_execs,expect_log", [
+    (0, 0, 1, False), (1, 0, 2, False), (1, 1, 2, True)])
+def test_manager_create_hiker_shim_fallback(tmp_path, setup_rc, shim_rc, expect_execs,
+                                            expect_log):
+    fake = _FakeRun()
+    mgr = _mgr(tmp_path, fake)
+    (mgr.lab / "infra").mkdir(parents=True, exist_ok=True)
+    (mgr.lab / C.CLAUDE_SETTINGS_SKELETON).write_text('{"theme": "dark"}')
+    logs = []
+    mgr._log = logs.append
+
+    def run(argv, timeout=120):
+        fake.calls.append(argv)
+        rc = setup_rc if argv[:3] == ["docker", "exec", mgr.name] else (
+            shim_rc if argv[:4] == ["docker", "exec", "-u", "0:0"] else 0)
+        return subprocess.CompletedProcess(argv, rc, "", "patch failed")
+
+    mgr._run = run
+    mgr.create()
+    # First exec runs _SETUP; a failure retries only the shim as root (-u 0:0).
+    execs = [c for c in fake.calls if c[:2] == ["docker", "exec"]]
+    assert len(execs) == expect_execs and "-u" not in execs[0]
+    if expect_execs == 2:
+        assert execs[1][:7] == ["docker", "exec", "-u", "0:0", mgr.name, "bash", "-c"]
+        assert execs[1][-1] == C._HIKER_SHIM
+    # A second failure is logged; a successful fallback stays quiet.
+    logged = [m for m in logs if "runtime patch exited non-zero" in m]
+    assert bool(logged) == expect_log
+    # (the failure message carries the shim stderr)
+    assert not expect_log or "patch failed" in logged[0]
